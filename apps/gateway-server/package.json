@@ -1,0 +1,39 @@
+{
+  "name": "@roster/gateway-server",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build": "node build.mjs",
+    "dev": "tsx watch src/main.ts",
+    "dev:local": "tsx watch --env-file=.env.local src/main.ts",
+    "start": "tsx src/main.ts",
+    "migrate": "tsx src/main.ts migrate",
+    "token": "tsx src/main.ts token"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "@roster/accounts": "workspace:*",
+    "@roster/connector-gmail": "workspace:*",
+    "@roster/connector-linear": "workspace:*",
+    "@roster/connector-sdk": "workspace:*",
+    "@roster/connector-slack": "workspace:*",
+    "@roster/core-domain": "workspace:*",
+    "@roster/db": "workspace:*",
+    "@roster/oauth": "workspace:*",
+    "@roster/redaction": "workspace:*",
+    "@roster/refresher": "workspace:*",
+    "@roster/vault": "workspace:*",
+    "express": "^4.22.3",
+    "zod": "^4.6.6"
+  },
+  "devDependencies": {
+    "@roster/testkit": "workspace:*",
+    "@types/express": "^4.17.21",
+    "esbuild": "0.28.1",
+    "jose": "^6.2.8",
+    "typescript": "^5.6.3"
+  }
+}

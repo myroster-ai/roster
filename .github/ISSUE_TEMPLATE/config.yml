@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security problem
+    url: https://github.com/myroster-ai/roster/security/advisories/new
+    about: Privately, to the maintainers only. Please never open a public issue for one.
+  - name: Ask a question or share an idea
+    url: https://github.com/myroster-ai/roster/discussions
+    about: Help with setting Roster up, and ideas that are not yet a concrete request.

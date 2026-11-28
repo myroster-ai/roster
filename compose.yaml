@@ -1,0 +1,96 @@
+# Roster with its own Postgres, for one machine.
+#
+#   cp .env.example .env      # then fill it in: the file explains each value
+#   docker compose up -d
+#
+# Three services:
+#
+#   postgres   the database. Not published on any port: only the two services
+#              below can reach it.
+#   migrate    runs once on every `up`, as the database owner. Creates or
+#              updates the schema and sets the passwords of the two service
+#              roles, then exits. Upgrading Roster is therefore just
+#              `docker compose pull && docker compose up -d`.
+#   roster     the gateway. Connects as `roster_app`, a role that can read and
+#              write connected accounts and nothing else, with row-level
+#              security keeping each person's accounts apart in the database
+#              itself. It is never given the owner's password.
+#
+# The gateway is published on 127.0.0.1 only. To reach it from other machines,
+# put a reverse proxy that terminates TLS in front of it and set
+# ROSTER_PUBLIC_URL to the https address; Roster refuses to start on a
+# plain-http address that is not localhost. See docs/deployment.md.
+
+name: roster
+
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: roster_owner
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env (see .env.example)}
+      POSTGRES_DB: roster
+    volumes:
+      - roster-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U roster_owner -d roster']
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    security_opt:
+      - no-new-privileges:true
+
+  migrate:
+    image: ${ROSTER_IMAGE:-ghcr.io/myroster-ai/roster:latest}
+    command: ['migrate']
+    restart: 'no'
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ROSTER_MIGRATE_DATABASE_URL: postgres://roster_owner:${POSTGRES_PASSWORD}@postgres:5432/roster
+      ROSTER_APP_DB_PASSWORD: ${ROSTER_APP_DB_PASSWORD:?Set ROSTER_APP_DB_PASSWORD in .env (see .env.example)}
+      ROSTER_REFRESHER_DB_PASSWORD: ${ROSTER_REFRESHER_DB_PASSWORD:?Set ROSTER_REFRESHER_DB_PASSWORD in .env (see .env.example)}
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+  roster:
+    image: ${ROSTER_IMAGE:-ghcr.io/myroster-ai/roster:latest}
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    ports:
+      - '127.0.0.1:${ROSTER_PORT:-8080}:8080'
+    environment:
+      # Not required here, so that `docker compose run roster token <name>` works
+      # before the first token exists. The gateway itself refuses to start
+      # without one.
+      ROSTER_TOKENS: ${ROSTER_TOKENS:-}
+      ROSTER_MASTER_KEY: ${ROSTER_MASTER_KEY:-}
+      ROSTER_PUBLIC_URL: ${ROSTER_PUBLIC_URL:-}
+      DATABASE_URL: postgres://roster_app:${ROSTER_APP_DB_PASSWORD}@postgres:5432/roster
+      # Token refresh reads across owners, which roster_app is not allowed to
+      # do, so it has its own role and connection.
+      ROSTER_REFRESHER_DATABASE_URL: postgres://roster_refresher:${ROSTER_REFRESHER_DB_PASSWORD}@postgres:5432/roster
+      # Connectors that need an OAuth app of your own. Empty means "not offered".
+      ROSTER_OAUTH_SLACK_CLIENT_ID: ${ROSTER_OAUTH_SLACK_CLIENT_ID:-}
+      ROSTER_OAUTH_SLACK_CLIENT_SECRET: ${ROSTER_OAUTH_SLACK_CLIENT_SECRET:-}
+      ROSTER_OAUTH_GMAIL_CLIENT_ID: ${ROSTER_OAUTH_GMAIL_CLIENT_ID:-}
+      ROSTER_OAUTH_GMAIL_CLIENT_SECRET: ${ROSTER_OAUTH_GMAIL_CLIENT_SECRET:-}
+      # Google Cloud KMS, instead of ROSTER_MASTER_KEY. Set one or the other.
+      ROSTER_KMS_KEY: ${ROSTER_KMS_KEY:-}
+      ROSTER_KMS_CREDENTIALS: ${ROSTER_KMS_CREDENTIALS:-}
+    # The gateway writes nothing to disk: everything it keeps is in Postgres.
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  roster-db:

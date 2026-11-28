@@ -1,0 +1,61 @@
+@import 'tailwindcss';
+
+/*
+ * The four brand tokens from assets/brand/README.md, verbatim. `active` is
+ * deliberately NOT a general accent: the brand rule is that it means "this one
+ * is in play", so on this site it appears in exactly two places — the mark's lit
+ * counter, and the account alias a call is currently bound to. Both say the same
+ * thing. Spending it on buttons, links or hover states would empty it out, so
+ * the primary CTA is paper-on-ink instead.
+ */
+@theme {
+  --color-ink: #0e1013;
+  --color-paper: #fbfaf8;
+  --color-active: #ff4a1c;
+  --color-bench: #8a9099;
+
+  /* Surfaces are derived from paper at low alpha rather than being new hex
+     values, so a panel over ink and a panel over a lighter section agree. */
+  --color-surface: rgb(251 250 248 / 0.03);
+  --color-hairline: rgb(251 250 248 / 0.1);
+
+  --font-display: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    /* The page is ink top to bottom; without this the overscroll gutter on
+       macOS flashes white above the header. */
+    background-color: var(--color-ink);
+    color-scheme: dark;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Archivo ExtraBold at -3% tracking is the wordmark spec, and headings are
+     drawn from the same well — set once here so no heading can drift. */
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    font-weight: 800;
+    letter-spacing: -0.03em;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-paper);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+  }
+}

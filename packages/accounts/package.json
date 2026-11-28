@@ -1,0 +1,21 @@
+{
+  "name": "@roster/accounts",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@roster/core-domain": "workspace:*",
+    "@roster/vault": "workspace:*"
+  },
+  "devDependencies": {
+    "@roster/testkit": "workspace:*",
+    "typescript": "^5.6.3"
+  }
+}

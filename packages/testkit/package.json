@@ -1,0 +1,21 @@
+{
+  "name": "@roster/testkit",
+  "version": "0.0.0",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@roster/connector-sdk": "workspace:*",
+    "@roster/core-domain": "workspace:*",
+    "@roster/vault": "workspace:*"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.3"
+  }
+}

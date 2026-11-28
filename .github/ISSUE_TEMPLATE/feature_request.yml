@@ -1,0 +1,38 @@
+name: Feature request
+description: A concrete change or addition, including a new connector.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Not sure yet whether it should be a feature? Start a
+        [discussion](https://github.com/myroster-ai/roster/discussions) instead; it is a better place to think out loud.
+  - type: textarea
+    id: problem
+    attributes:
+      label: What are you trying to do?
+      description: The situation you are in and what gets in the way today. This matters more than the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would you like Roster to do?
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What have you tried or considered instead?
+  - type: input
+    id: provider
+    attributes:
+      label: For a new connector, the provider's MCP server
+      description: The address of the provider's own remote MCP server, and a link to its documentation.
+      placeholder: https://mcp.example.com/mcp
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Would you work on this?
+      options:
+        - label: I would be willing to open a pull request for it.
