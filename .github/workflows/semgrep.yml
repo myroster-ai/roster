@@ -46,7 +46,7 @@ jobs:
       # Pinned to commits, not tags. A tag can be repointed by whoever holds the
       # action's repository; a commit cannot. Dependabot reads the trailing
       # version comment and moves both together.
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # `--error` is what makes this a gate rather than a report: any finding
       # fails the job. Triage a false positive with a `// nosemgrep: <rule-id>`
