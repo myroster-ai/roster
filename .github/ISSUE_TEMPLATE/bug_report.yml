@@ -58,7 +58,6 @@ body:
         - None, or not sure
         - Linear
         - Cloudflare
-        - Slack
         - Gmail
   - type: input
     id: client

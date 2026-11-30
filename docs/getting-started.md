@@ -159,8 +159,8 @@ When the assistant wants to change something, for example create an issue,
 Roster shows you a prompt that names the account and what will be written.
 Nothing happens until you accept it.
 
-Linear and Cloudflare need no setup. Slack and Gmail each need an app that you create with
-the provider first: see [Connectors](connectors.md).
+Linear and Cloudflare need no setup. Gmail needs an OAuth client that you create in
+Google Cloud first: see [Connectors](connectors.md).
 
 ## Everyday commands
 

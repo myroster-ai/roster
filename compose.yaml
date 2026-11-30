@@ -81,8 +81,6 @@ services:
       # do, so it has its own role and connection.
       ROSTER_REFRESHER_DATABASE_URL: postgres://roster_refresher:${ROSTER_REFRESHER_DB_PASSWORD}@postgres:5432/roster
       # Connectors that need an OAuth app of your own. Empty means "not offered".
-      ROSTER_OAUTH_SLACK_CLIENT_ID: ${ROSTER_OAUTH_SLACK_CLIENT_ID:-}
-      ROSTER_OAUTH_SLACK_CLIENT_SECRET: ${ROSTER_OAUTH_SLACK_CLIENT_SECRET:-}
       ROSTER_OAUTH_GMAIL_CLIENT_ID: ${ROSTER_OAUTH_GMAIL_CLIENT_ID:-}
       ROSTER_OAUTH_GMAIL_CLIENT_SECRET: ${ROSTER_OAUTH_GMAIL_CLIENT_SECRET:-}
       # Google Cloud KMS, instead of ROSTER_MASTER_KEY. Set one or the other.

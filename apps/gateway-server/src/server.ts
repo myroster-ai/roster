@@ -62,7 +62,7 @@ export interface NotEnabledConnector {
  * Why `provider` cannot be connected here, for someone who asked for it by name.
  *
  * "Unknown connector" is true and useless to a person who read that Roster
- * supports Slack and asked for it: the connector exists, it is just not set up
+ * supports Gmail and asked for it: the connector exists, it is just not set up
  * on this install. So the two cases get different answers, and both say what
  * can be connected right now.
  */

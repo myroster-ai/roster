@@ -4,7 +4,7 @@
 | ------------------------------------------------------------ | --------------------------------------- |
 | Install Roster and connect a first account                   | [Getting started](getting-started.md)   |
 | Add Roster to Claude Code, Cursor, VS Code or another client | [Connecting your assistant](clients.md) |
-| Set up Slack or Gmail, or see what each connector can do     | [Connectors](connectors.md)             |
+| Set up Gmail, or see what each connector can do              | [Connectors](connectors.md)             |
 | Look up a setting, manage API tokens, or use Cloud KMS       | [Configuration](configuration.md)       |
 | Put Roster behind HTTPS, upgrade it, or back it up           | [Deployment](deployment.md)             |
 | Understand how tokens are protected, and the limits          | [How it works](how-it-works.md)         |

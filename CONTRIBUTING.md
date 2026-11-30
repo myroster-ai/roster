@@ -144,7 +144,7 @@ break.
   confirmation step.
 - If the provider's tokens have a shape Roster's redaction does not already
   catch, declare the pattern in the connector and add a redaction test. Look at
-  `packages/connectors/slack` for an example.
+  `packages/connectors/gmail` for an example.
 - Say in the pull request how you verified it against the live provider.
 
 ## Commit messages and sign-off

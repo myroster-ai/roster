@@ -73,6 +73,18 @@ function service(
 }
 
 describe('RevokeService', () => {
+  it('reports, rather than throws, for an account whose connector is gone', async () => {
+    const captured: Captured[] = [];
+    const upstream = new FakeUpstream('works');
+    const svc = service(upstream, fakeFetch(200, captured));
+    const report = await svc.revoke('slack', TOKENS);
+
+    expect(report).toMatchObject({ supported: false, revoked: false, stillUsable: null });
+    expect(report.detail).toContain('no "slack" connector');
+    expect(captured).toHaveLength(0);
+    expect(upstream.calls).toHaveLength(0);
+  });
+
   it('revokes and confirms the token stopped working', async () => {
     const svc = service(new FakeUpstream('throws'), fakeFetch(200));
     const report = await svc.revoke('linear', TOKENS);

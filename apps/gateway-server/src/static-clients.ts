@@ -3,12 +3,12 @@
  *
  * Linear, Notion and Atlassian all publish a `registration_endpoint` and issue
  * public clients, so Roster registers itself at runtime and ships no secrets.
- * Slack and Google publish neither: their clients are created by hand in a
+ * Google publishes neither: its clients are created by hand in a
  * dashboard and authenticate with a `client_secret`. Those credentials have to
  * come from somewhere, and this is the only place they enter the process.
  *
  * Naming is `ROSTER_OAUTH_<PROVIDER>_CLIENT_ID` / `_CLIENT_SECRET`, e.g.
- * `ROSTER_OAUTH_SLACK_CLIENT_SECRET`. Per-provider rather than one blob, so a
+ * `ROSTER_OAUTH_GMAIL_CLIENT_SECRET`. Per-provider rather than one blob, so a
  * mistake affects one connector rather than all of them, and so a secret store
  * can grant them separately.
  *
@@ -105,7 +105,7 @@ export function readStaticClients(env: Env, providerIds: string[]): Map<string, 
     // Teach redaction this exact string before it can reach a log line. The
     // built-in patterns cover provider TOKENS, not client secrets, and secret
     // formats vary too much to pattern-match reliably — Google's carry a
-    // `GOCSPX-` prefix, Slack's are 32 undistinguished hex characters that no
+    // `GOCSPX-` prefix, others are undistinguished hex strings that no
     // safe expression could isolate. Registering the literal sidesteps the
     // guessing entirely: whatever it looks like, it is redacted.
     registerSecretPattern({

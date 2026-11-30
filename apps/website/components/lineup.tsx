@@ -20,7 +20,7 @@ const accounts = [
   { app: 'Linear', alias: 'work', who: 'company workspace', scene: 0 },
   { app: 'Linear', alias: 'personal', who: 'side project' },
   { app: 'Gmail', alias: 'personal', who: 'you@gmail.com', scene: 1 },
-  { app: 'Slack', alias: 'freelance', who: 'client.slack.com', scene: 2 },
+  { app: 'Cloudflare', alias: 'freelance', who: 'client account', scene: 2 },
   { app: 'Gmail', alias: 'work', who: 'you@company.com' },
 ] as const;
 
@@ -32,8 +32,8 @@ const requests = [
     alias: 'personal',
   },
   {
-    ask: 'Post the release note in my client’s Slack.',
-    call: 'slack_send_message',
+    ask: 'Is my client’s site pointing at the new server yet?',
+    call: 'cloudflare_get',
     alias: 'freelance',
   },
 ];
@@ -112,7 +112,8 @@ export function Lineup() {
       </div>
 
       <figcaption className="mt-5 text-sm text-ink/65">
-        Two Linears, two Gmails, one Slack. Each request names an account, and Roster uses that one.
+        Two Linears, two Gmails, one Cloudflare. Each request names an account, and Roster uses that
+        one.
       </figcaption>
     </figure>
   );

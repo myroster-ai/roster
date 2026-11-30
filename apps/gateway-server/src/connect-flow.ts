@@ -213,7 +213,7 @@ export class ConnectFlow {
         clientId: existing.clientId,
         // Without this a confidential provider answers `invalid_client` on
         // every refresh, and the classifier reads that as terminal — so a
-        // healthy Slack or Gmail account would be marked needs_reauth. Exactly
+        // healthy Gmail account would be marked needs_reauth. Exactly
         // how live accounts once died overnight, from a different direction.
         clientSecret: existing.clientSecret,
         redirectUri: existing.redirectUri,

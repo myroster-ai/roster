@@ -51,8 +51,8 @@ export default function HowItWorks() {
 
           <Section title="The problem">
             <P>
-              AI assistants reach apps like Linear, Slack and Gmail through connections called MCP
-              servers. Each connection is signed in to one account.
+              AI assistants reach apps like Linear, Cloudflare and Gmail through connections called
+              MCP servers. Each connection is signed in to one account.
             </P>
             <P>
               Most people have more than one: a work account and a personal one, or one for each
@@ -191,9 +191,9 @@ export default function HowItWorks() {
                 every write is refused.
               </Question>
               <Question q="Which apps can I connect?">
-                Linear, Cloudflare, Slack and Gmail today. Slack and Gmail each need an app you
-                create in their developer console, which takes a few minutes. Notion and Atlassian
-                are planned and not built. <A href={links.connectors}>What each one can do</A>.
+                Linear, Cloudflare and Gmail today. Gmail needs an OAuth client you create in Google
+                Cloud, which takes a few minutes. Notion and Atlassian are planned and not built.{' '}
+                <A href={links.connectors}>What each one can do</A>.
               </Question>
               <Question q="Can several people share one install?">
                 Yes. Each person gets their own token, and their accounts are kept apart by the

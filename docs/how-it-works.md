@@ -10,7 +10,7 @@ the tokens are protected, and where that protection ends.
 ┌──────────────┐   API token   ┌────────────────────┐  the account's  ┌──────────────┐
 │  MCP client  │ ────────────▶ │      gateway       │ ──── token ───▶ │ Linear MCP   │
 │ (Claude Code,│ ◀──────────── │                    │ ◀────────────── │ Cloudflare   │
-│  Cursor, …)  │    results    └─────────┬──────────┘     results     │ Slack MCP    │
+│  Cursor, …)  │    results    └─────────┬──────────┘     results     │              │
 └──────────────┘                         │                            │ Gmail API    │
                                          │                            └──────────────┘
                                 encrypted tokens only
@@ -22,12 +22,12 @@ the tokens are protected, and where that protection ends.
 ```
 
 - **The gateway** is one process. It is an MCP server to your assistant, and an
-  MCP client to Linear, Cloudflare and Slack.
+  MCP client to Linear and Cloudflare.
 - **Postgres** stores the connected accounts. Tokens are stored encrypted.
 - **The master key** is what decrypts them. It lives in the gateway's
   environment, or in Google Cloud KMS, and never in the database.
 - **The apps** are reached through their own official remote MCP servers where
-  anyone can use them: Linear, Cloudflare and Slack. Gmail is the exception. Google's Gmail
+  anyone can use them: Linear and Cloudflare. Gmail is the exception. Google's Gmail
   MCP server is a preview that each Google Cloud project must be enrolled in, so
   Roster calls the regular Gmail API instead, for its six tools only.
 
@@ -113,8 +113,8 @@ tokens. Roster can be that page, when whoever runs it switches it on
    stores them under the name you chose.
 
 Roster uses the standard OAuth authorization-code flow with PKCE. For Linear and
-Cloudflare it registers itself with the provider automatically. Slack and Google
-do not allow that, which is why those need an app you create.
+Cloudflare it registers itself with the provider automatically. Google does not
+allow that, which is why Gmail needs an OAuth client you create.
 
 Opening the link does not use it up: link previews in chat apps fetch links as
 soon as they are pasted, and must not spend it. Pressing Continue does. The page
@@ -239,7 +239,7 @@ provider's tokens, and tests check that a planted token cannot get through.
 
 ## Keeping accounts connected
 
-Provider tokens expire: Linear's after a day, Slack's after twelve hours,
+Provider tokens expire: Linear's after a day,
 Google's and Cloudflare's after an hour. Roster renews a token when the account is used and the
 token is close to expiring.
 

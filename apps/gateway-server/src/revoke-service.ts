@@ -73,6 +73,20 @@ export class RevokeService {
     provider: string,
     tokens: { accessToken: string | null; refreshToken: string | null },
   ): Promise<RevocationReport> {
+    // An account can outlive its connector: one that was removed from Roster,
+    // or one whose OAuth variables are no longer set. Disconnecting it must
+    // still work, so say plainly that this server cannot revoke, and let the
+    // caller delete its copy, instead of throwing on the registry lookup.
+    if (!this.registry.ids().includes(provider)) {
+      return {
+        supported: false,
+        revoked: false,
+        stillUsable: null,
+        detail:
+          `This Roster has no "${provider}" connector any more, so it cannot revoke the ` +
+          `token. Roster deleted its copy; remove Roster's access in ${provider} directly.`,
+      };
+    }
     const def = this.registry.get(provider);
     const target = await this.targetFor(provider);
     if (!target) {

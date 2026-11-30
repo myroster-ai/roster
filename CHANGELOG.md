@@ -9,6 +9,18 @@ always listed under "Changed" or "Removed" with what to do about them.
 
 ## [Unreleased]
 
+### Removed
+
+- The Slack connector. Slack lets only internal apps, or apps listed in its
+  Marketplace, use its MCP server, so one Roster could hold Slack accounts from
+  one workspace only. Holding several accounts per app is what Roster is for, so
+  Slack's own MCP server serves you just as well.
+  - Slack accounts you connected stay in `roster_list_accounts`, with their
+    tokens stored, until you disconnect them. Disconnecting one works, but
+    Roster can no longer revoke its access: remove the app in Slack yourself.
+  - Remove `ROSTER_OAUTH_SLACK_CLIENT_ID` and `ROSTER_OAUTH_SLACK_CLIENT_SECRET`
+    from your settings. Roster ignores them, and you can delete the Slack app.
+
 ## [0.1.0] - 2026-11-30
 
 The first public release.

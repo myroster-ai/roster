@@ -20,7 +20,6 @@
     "@roster/connector-gmail": "workspace:*",
     "@roster/connector-linear": "workspace:*",
     "@roster/connector-sdk": "workspace:*",
-    "@roster/connector-slack": "workspace:*",
     "@roster/core-domain": "workspace:*",
     "@roster/db": "workspace:*",
     "@roster/oauth": "workspace:*",

@@ -36,7 +36,7 @@ export interface RevocationTarget {
   /** The registered client the token was issued to. Required by most providers. */
   clientId?: string;
   /**
-   * Client secret, for providers whose client is confidential (Slack, Google).
+   * Client secret, for providers whose client is confidential (Google).
    * RFC 7009 §2.1 has a confidential client authenticate when revoking; sending
    * only the id would be refused, or — as the missing `client_id` already
    * showed — accepted with nothing revoked.

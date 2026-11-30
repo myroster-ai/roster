@@ -33,9 +33,7 @@ These are the names used in `.env`. The fully commented template is
 | `ROSTER_SIGN_IN_KEY`               | no       | Turns on sign-in from the Claude apps and ChatGPT. See [Deployment](deployment.md).      |
 | `ROSTER_PORT`                      | no       | Port on the host. Default `8080`.                                                        |
 | `ROSTER_IMAGE`                     | no       | Which image to run. Default: the latest release.                                         |
-| `ROSTER_OAUTH_SLACK_CLIENT_ID`     | no       | Turns the Slack connector on, together with its secret. See [Connectors](connectors.md). |
-| `ROSTER_OAUTH_SLACK_CLIENT_SECRET` | no       |                                                                                          |
-| `ROSTER_OAUTH_GMAIL_CLIENT_ID`     | no       | Turns the Gmail connector on, together with its secret.                                  |
+| `ROSTER_OAUTH_GMAIL_CLIENT_ID`     | no       | Turns the Gmail connector on, together with its secret. See [Connectors](connectors.md). |
 | `ROSTER_OAUTH_GMAIL_CLIENT_SECRET` | no       |                                                                                          |
 | `ROSTER_KMS_KEY`                   | no\*     | A Google Cloud KMS key, used instead of `ROSTER_MASTER_KEY`.                             |
 | `ROSTER_KMS_CREDENTIALS`           | no       | Service-account JSON for that key, inline.                                               |

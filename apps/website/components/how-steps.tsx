@@ -21,7 +21,7 @@ const steps = [
     tab: 'Too many accounts',
     Picture: Scattered,
     title: 'Too many accounts.',
-    body: 'A work Linear and a freelance one, two Gmails, a client’s Slack. An assistant connects to one of each, and switching means signing out and in again.',
+    body: 'A work Linear and a freelance one, two Gmails, a client’s Cloudflare. An assistant connects to one of each, and switching means signing out and in again.',
   },
   {
     tab: 'Connect them once',
@@ -42,8 +42,8 @@ const accounts = [
   { app: 'Linear', alias: 'freelance' },
   { app: 'Gmail', alias: 'personal' },
   { app: 'Gmail', alias: 'work' },
-  { app: 'Slack', alias: 'freelance' },
   { app: 'Cloudflare', alias: 'work' },
+  { app: 'Cloudflare', alias: 'freelance' },
 ] as const;
 
 /** Step 1: loose logins, tilted, most of them signed out. */

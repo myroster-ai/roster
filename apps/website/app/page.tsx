@@ -248,13 +248,6 @@ const connectors = [
     tools: 4,
   },
   {
-    name: 'Slack',
-    status: 'Ready',
-    body: 'Search, read, draft and send.',
-    note: 'Needs a Slack app of your own.',
-    tools: 10,
-  },
-  {
     name: 'Gmail',
     status: 'Ready',
     body: 'Read and draft. It cannot send or delete.',
@@ -280,8 +273,8 @@ function Connectors() {
         </div>
 
         {/* Columns, not boxes: one strong rule on top, hairlines only between
-            neighbours (stacked on a phone, two by two, then four across). */}
-        <div className="mt-14 grid border-t-2 border-b border-t-ink border-b-hairline sm:grid-cols-2 lg:grid-cols-4">
+            neighbours (stacked on a phone, two by two, then all in one row). */}
+        <div className="mt-14 grid border-t-2 border-b border-t-ink border-b-hairline sm:grid-cols-2 lg:grid-cols-3">
           {connectors.map((c, i) => (
             <div
               key={c.name}
