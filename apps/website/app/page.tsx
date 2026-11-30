@@ -279,19 +279,28 @@ function Connectors() {
           </a>
         </div>
 
-        <div className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-          {connectors.map((c) => (
+        {/* Columns, not boxes: one strong rule on top, hairlines only between
+            neighbours (stacked on a phone, two by two, then four across). */}
+        <div className="mt-14 grid border-t-2 border-b border-t-ink border-b-hairline sm:grid-cols-2 lg:grid-cols-4">
+          {connectors.map((c, i) => (
             <div
               key={c.name}
-              className="flex flex-col rounded-2xl border border-ink p-7 transition-transform hover:-translate-y-1"
+              className={[
+                'flex flex-col border-hairline pt-6 pb-10',
+                i > 0 ? 'border-t' : '',
+                i < 2 ? 'sm:border-t-0' : 'sm:border-t',
+                i % 2 === 1 ? 'sm:border-l sm:pl-7' : 'sm:border-l-0 sm:pr-7 sm:pl-0',
+                'lg:border-t-0',
+                i > 0 ? 'lg:border-l lg:pl-7' : '',
+                i < connectors.length - 1 ? 'lg:pr-7' : 'lg:pr-0',
+              ].join(' ')}
             >
-              <div className="flex items-center justify-between gap-4">
-                <h3 className="text-3xl">{c.name}</h3>
-                <span className="rounded-full border border-hairline px-2.5 py-0.5 font-mono text-[10px] tracking-[0.12em] uppercase">
-                  {c.status}
-                </span>
-              </div>
-              <p className="mt-4 text-lg leading-snug">{c.body}</p>
+              <p className="flex items-center gap-2 font-mono text-[11px] tracking-[0.14em] text-ink uppercase">
+                <span aria-hidden="true" className="h-2 w-2 rounded-full bg-active" />
+                {c.status}
+              </p>
+              <h3 className="mt-5 text-3xl">{c.name}</h3>
+              <p className="mt-3 text-lg leading-snug">{c.body}</p>
               <p className="mt-1 text-sm text-ink/65">{c.note}</p>
               <p className="mt-auto pt-8 font-mono text-[12px] text-ink/65">{c.tools} tools</p>
             </div>
