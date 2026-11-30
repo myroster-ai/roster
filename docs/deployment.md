@@ -226,7 +226,7 @@ from the start. You need a Railway account; it is billed by Railway, not by
 this project.
 
 The quickest way is the template, which sets up everything below for you:
-[Deploy on Railway](https://railway.com/deploy/VsaAMR). The steps are here for
+[Deploy on Railway](https://railway.com/deploy/roster-1). The steps are here for
 doing it by hand, and to show what the template does.
 
 Set it up once in your Railway project:

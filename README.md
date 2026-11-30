@@ -49,7 +49,7 @@ No signing in and out, and the assistant never sees a token.
 
 **In one click, on Railway:**
 
-[![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/VsaAMR)
+[![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/roster-1)
 
 This runs Roster and its own Postgres on your Railway account, with an `https`
 address, so the Claude apps and ChatGPT can sign in to it. Nothing to fill in:
