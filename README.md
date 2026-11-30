@@ -25,7 +25,7 @@ assistant connects to one of each, and switching means signing out and in again.
 Roster sits between your assistant and those apps. You connect each account
 once and give it a name. From then on you say which one you mean:
 
-> **You:** What is still open in the _acme_ Linear?
+> **You:** What is still open in the _freelance_ Linear?
 >
 > **You:** File that bug in _work_ instead, and draft a note about it from my
 > _personal_ mailbox.
