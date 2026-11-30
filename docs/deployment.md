@@ -431,7 +431,8 @@ Postgres.
 
 Release images are signed by the release workflow of the Roster repository, with
 no long-lived signing key. To check that an image is the one that workflow built
-from a given tag, with [cosign](https://docs.sigstore.dev/cosign/system_config/installation/):
+from a given tag, with [cosign](https://docs.sigstore.dev/cosign/system_config/installation/)
+3 or later (2.x does not find the signature, which is stored in cosign 3's format):
 
 ```sh
 cosign verify ghcr.io/myroster-ai/roster:0.1.0 \

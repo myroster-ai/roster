@@ -186,7 +186,7 @@ jobs:
             echo "${IMAGE}@${DIGEST}"
             echo '```'
             echo
-            echo 'Verify it was built by this repository, from this tag:'
+            echo 'Verify it was built by this repository, from this tag (cosign 3 or later):'
             echo
             echo '```sh'
             echo "cosign verify ${IMAGE}@${DIGEST} \\"

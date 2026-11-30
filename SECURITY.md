@@ -150,7 +150,7 @@ you should know them before you deploy:
 Every released image is signed with [Sigstore](https://www.sigstore.dev)
 keyless signing by the release workflow in this repository, and carries an SBOM
 and build provenance. To check that an image was built here, from the tag it
-claims:
+claims, with cosign 3 or later:
 
 ```sh
 cosign verify ghcr.io/myroster-ai/roster:0.1.0 \
