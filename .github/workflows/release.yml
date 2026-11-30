@@ -149,10 +149,14 @@ jobs:
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
             > /dev/null
 
+      # The build pushed the image without loading it here, so it is pulled
+      # from the registry first, as a user would get it.
       - name: Smoke-test the published image
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
-        run: ROSTER_IMAGE="${IMAGE}@${DIGEST}" scripts/smoke-test.sh
+        run: |
+          docker pull "${IMAGE}@${DIGEST}"
+          ROSTER_IMAGE="${IMAGE}@${DIGEST}" scripts/smoke-test.sh
 
       # The same digest, so the signature and attestations made above apply to
       # `latest` as well. Pre-releases (a tag with a hyphen) never move it.
