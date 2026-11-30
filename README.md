@@ -47,6 +47,19 @@ No signing in and out, and the assistant never sees a token.
 
 ## Quick start
 
+**In one click, on Railway:**
+
+[![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/VsaAMR)
+
+This runs Roster and its own Postgres on your Railway account, with an `https`
+address, so the Claude apps and ChatGPT can sign in to it. Nothing to fill in:
+the secrets are generated for you. When it is up, your token is `ROSTER_TOKEN`
+in the roster service's Variables, and the address to add to your assistant is
+its domain followed by `/mcp`. Railway bills you for it, not this project. See
+[On Railway](docs/deployment.md#on-railway) for what the template sets up.
+
+**On your own machine, with Docker:**
+
 You need Docker with Compose. This runs Roster and its own Postgres on your
 machine, reachable only from that machine.
 

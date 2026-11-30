@@ -39,6 +39,8 @@ export const links = {
   clients: `${repo}/blob/main/docs/clients.md`,
   connectors: `${repo}/blob/main/docs/connectors.md`,
   deployment: `${repo}/blob/main/docs/deployment.md`,
+  /** The Railway template: Roster and its Postgres, secrets generated. */
+  railway: 'https://railway.com/deploy/VsaAMR',
   design: `${repo}/blob/main/docs/how-it-works.md`,
   limits: `${repo}/blob/main/docs/how-it-works.md#what-roster-does-not-protect-against`,
 } as const;
