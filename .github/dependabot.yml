@@ -63,6 +63,9 @@ updates:
     schedule:
       interval: weekly
       day: monday
+    # Like the other two: a new digest is proposed once it is seven days old.
+    cooldown:
+      default-days: 7
     # A new major version of Node is a decision, not an update. It changes the
     # runtime the image ships, and Node 25 and later no longer include Corepack,
     # which the build stage uses to install pnpm, so the proposed change does
