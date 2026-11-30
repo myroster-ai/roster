@@ -38,6 +38,11 @@
     -webkit-font-smoothing: antialiased;
   }
 
+  /* No paragraph ends on one short word alone on its last line. */
+  p {
+    text-wrap: pretty;
+  }
+
   /* Archivo ExtraBold at -3% tracking is the wordmark spec, and headings are
      drawn from the same well — set once here so no heading can drift. */
   h1,
@@ -64,6 +69,8 @@
   /* Archivo's condensed width, for the big headings: a team sheet's lettering,
      from the brand's own typeface rather than a new one. */
   .display-condensed {
+    /* No heading may end on one word alone on its line. */
+    text-wrap: balance;
     font-stretch: 70%;
     text-transform: uppercase;
     letter-spacing: -0.01em;

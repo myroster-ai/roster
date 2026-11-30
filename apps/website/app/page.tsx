@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { HowSteps } from '@/components/how-steps';
 import { Lineup } from '@/components/lineup';
 import { SiteFooter, SiteHeader, SkipLink } from '@/components/site-chrome';
 import { ApprovalPrompt } from '@/components/transcript';
@@ -76,18 +77,25 @@ function Hero() {
           <p className="mt-7 max-w-md text-lg leading-relaxed text-ink/75">
             Name your accounts <b className="font-semibold text-ink">work</b>,{' '}
             <b className="font-semibold text-ink">personal</b>,{' '}
-            <b className="font-semibold text-ink">client-acme</b>, and just say which one. Your
-            tokens stay on your server, never with the model.
+            <b className="font-semibold text-ink">freelance</b>, and just say which one. Your tokens
+            stay on your server, never with the model.
           </p>
 
           <div className="mt-9 flex flex-wrap items-center gap-3">
-            <a href={links.gettingStarted} className={primaryButton}>
-              Get started
+            <a href={links.railway} className={primaryButton}>
+              Deploy on Railway
             </a>
-            <a href={links.repo} className={secondaryButton}>
-              View on GitHub
+            <a href={links.gettingStarted} className={secondaryButton}>
+              Run it yourself
             </a>
           </div>
+          <p className="mt-4 max-w-md text-sm text-ink/65">
+            One click: Roster and its database on your own Railway account, in about two minutes. Or
+            run it with Docker.{' '}
+            <a href={links.repo} className={textLink}>
+              View on GitHub
+            </a>
+          </p>
         </div>
 
         <Lineup />
@@ -98,7 +106,7 @@ function Hero() {
 
 /* -------------------------------------------------------------- works with */
 
-const clients = ['Claude Code', 'Claude desktop & web', 'Cursor', 'VS Code'];
+const clients = ['Claude Code', 'Claude desktop & web', 'ChatGPT', 'Cursor', 'VS Code'];
 
 function WorksWith() {
   return (
@@ -125,21 +133,6 @@ function WorksWith() {
 
 /* ----------------------------------------------------------- how it works */
 
-const steps = [
-  {
-    title: 'Run it',
-    body: 'One Compose file and a Postgres database, on your laptop or your own server.',
-  },
-  {
-    title: 'Connect & name',
-    body: 'Sign in to each account on the app’s own page, once, and give it a name.',
-  },
-  {
-    title: 'Say which one',
-    body: 'Every tool takes an account. Roster adds the right key and forwards the call.',
-  },
-];
-
 function HowItWorks() {
   return (
     <section id="how" className="scroll-mt-16">
@@ -147,17 +140,7 @@ function HowItWorks() {
         <Eyebrow>How it works</Eyebrow>
         <h2 className="display-condensed mt-5 text-5xl sm:text-6xl">Three moves.</h2>
 
-        <ol className="m-0 mt-14 grid list-none gap-10 p-0 sm:grid-cols-3 sm:gap-8">
-          {steps.map((s, i) => (
-            <li key={s.title} className="border-t-2 border-ink pt-5">
-              <span className="font-display text-6xl font-extrabold tracking-[-0.04em] text-ink/15">
-                {String(i + 1).padStart(2, '0')}
-              </span>
-              <h3 className="mt-3 text-2xl">{s.title}</h3>
-              <p className="mt-2 leading-relaxed text-ink/70">{s.body}</p>
-            </li>
-          ))}
-        </ol>
+        <HowSteps />
 
         <p className="mt-12 text-ink/70">
           New to this?{' '}
@@ -419,7 +402,8 @@ function OpenSource() {
     <section id="open-source" className="scroll-mt-16 border-t border-ink">
       <div className="mx-auto max-w-6xl px-6 py-24 text-center sm:py-32">
         <h2 className="display-condensed mx-auto max-w-4xl text-6xl sm:text-8xl">
-          Open source. And early.
+          <span className="block">Open source.</span>
+          <span className="block">And early.</span>
         </h2>
         <p className="mx-auto mt-7 max-w-xl text-lg leading-relaxed text-ink/75">
           Apache-2.0, pre-1.0, built in the open. No paid tier and nothing to buy.
