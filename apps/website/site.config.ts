@@ -40,7 +40,7 @@ export const links = {
   connectors: `${repo}/blob/main/docs/connectors.md`,
   deployment: `${repo}/blob/main/docs/deployment.md`,
   /** The Railway template: Roster and its Postgres, secrets generated. */
-  railway: 'https://railway.com/deploy/VsaAMR',
+  railway: 'https://railway.com/deploy/roster-1',
   design: `${repo}/blob/main/docs/how-it-works.md`,
   limits: `${repo}/blob/main/docs/how-it-works.md#what-roster-does-not-protect-against`,
 } as const;
