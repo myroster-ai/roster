@@ -367,12 +367,15 @@ function QuickStart() {
           <Eyebrow>Self-hosted</Eyebrow>
           <h2 className="display-condensed mt-5 text-5xl sm:text-6xl">Yours, on your machine.</h2>
           <p className="mt-6 max-w-md text-lg leading-relaxed text-ink/75">
-            Docker is all you need. There is no hosted Roster and no account to make: you run it,
-            and you hold the keys.
+            Docker is all you need, or one click on your own Railway account. There is no hosted
+            Roster and no account to make with us: you run it, and you hold the keys.
           </p>
           <div className="mt-9 flex flex-wrap items-center gap-5">
             <a href={links.gettingStarted} className={primaryButton}>
               Read the guide
+            </a>
+            <a href={links.railway} className={secondaryButton}>
+              Deploy on Railway
             </a>
             <a href={links.deployment} className={textLink}>
               Put it on a server
