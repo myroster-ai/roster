@@ -9,13 +9,6 @@ always listed under "Changed" or "Removed" with what to do about them.
 
 ## [Unreleased]
 
-### Added
-
-- `ROSTER_TOKEN`: one API token in plain form, for hosts that deploy from a
-  form and cannot run the `token` command first, such as Railway. It signs in
-  under `ROSTER_TOKEN_NAME` (default `me`) and can sit next to `ROSTER_TOKENS`.
-- Running Roster on Railway, in the deployment guide.
-
 ## [0.1.0] - 2026-11-30
 
 The first public release.
@@ -29,7 +22,11 @@ The first public release.
   Cloudflare offers the whole API as one read tool and one change tool, so
   reads need no approval and a change is approved by its method and path.
 - Sign-in with named API tokens, one per person. Each name owns its own
-  connected accounts. Only hashes of the tokens are kept in the configuration.
+  connected accounts. Normally only hashes of the tokens are kept in the
+  configuration.
+- `ROSTER_TOKEN`: one API token in plain form, for hosts that deploy from a
+  form and cannot run the `token` command first, such as Railway. It signs in
+  under `ROSTER_TOKEN_NAME` (default `me`) and can sit next to `ROSTER_TOKENS`.
 - Sign-in from the Claude desktop and web apps and from ChatGPT, for a Roster on
   a public https address. Off unless `ROSTER_SIGN_IN_KEY` is set. A person signs in by
   pasting their API token into a page on their own Roster. Desktop apps that
@@ -58,3 +55,4 @@ The first public release.
 - A container image for amd64 and arm64 at `ghcr.io/myroster-ai/roster`, signed,
   with an SBOM and build provenance, and a Docker Compose file that runs Roster
   with its own Postgres.
+- Running Roster on Railway, in the deployment guide.
