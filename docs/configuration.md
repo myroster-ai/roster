@@ -55,6 +55,8 @@ directly. The fully commented reference is
 | Setting                         | Used by   | What it is                                                                      |
 | ------------------------------- | --------- | ------------------------------------------------------------------------------- |
 | `ROSTER_TOKENS`                 | `serve`   | As above.                                                                       |
+| `ROSTER_TOKEN`                  | `serve`   | One token in plain form, for deploy templates. See [API tokens](#api-tokens).   |
+| `ROSTER_TOKEN_NAME`             | `serve`   | The name `ROSTER_TOKEN` signs in as. Default `me`.                              |
 | `DATABASE_URL`                  | `serve`   | Postgres connection for the gateway. Should be the `roster_app` role.           |
 | `ROSTER_REFRESHER_DATABASE_URL` | `serve`   | Connection as `roster_refresher`. Required once `DATABASE_URL` is `roster_app`. |
 | `ROSTER_MASTER_KEY`             | `serve`   | As above. Or `ROSTER_KMS_KEY`.                                                  |
@@ -137,6 +139,19 @@ name's entry. The old token stops working; the person's connected accounts stay.
 database, unused, and come back if you add an entry for that name again.
 
 **Changes take effect** when Roster restarts: `docker compose up -d`.
+
+**One token in plain form, for deploy templates.** A host that deploys from a
+form, such as [Railway](deployment.md#on-railway), cannot run the `token`
+command first. For that case Roster also reads `ROSTER_TOKEN`: one token in
+plain form, which the template generates, signing in under
+`ROSTER_TOKEN_NAME` (default `me`). It is held to the same rules: only the
+shape the `token` command produces is accepted. It can sit next to
+`ROSTER_TOKENS`, with its own name and its own token.
+
+This is the one exception to "only hashes are stored", so choose it only where
+you cannot run the command. On such a host the token sits in the host's
+encrypted settings next to `ROSTER_MASTER_KEY`, which already unlocks every
+stored account, so it adds little. Roster says at startup when it is in use.
 
 Treat a token like a password. Whoever holds it can use that person's connected
 accounts through Roster: read with them, and write with them once someone

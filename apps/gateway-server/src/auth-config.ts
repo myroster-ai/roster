@@ -28,6 +28,7 @@ import { WriteApprovals } from './write-approvals.js';
 import {
   TokenOwnerResolver,
   parseTokenEntries,
+  plainTokenEntry,
   type TokenEntry,
   type TokenRefusal,
 } from './token-auth.js';
@@ -84,23 +85,49 @@ export function looksPubliclyReachable(raw: string): boolean {
   }
 }
 
+/** The name `ROSTER_TOKEN` signs in as when `ROSTER_TOKEN_NAME` is not set. */
+export const DEFAULT_PLAIN_TOKEN_NAME = 'me';
+
 /**
- * Read `ROSTER_TOKENS`, or null when it is unset or blank.
+ * Read `ROSTER_TOKENS` and `ROSTER_TOKEN`, or null when neither is set.
  *
  * Blank counts as unset on purpose: `ROSTER_TOKENS=` in an env file is what a
  * template looks like before anyone fills it in, and it must reach the
  * "nothing is configured" refusal below rather than a parse error about an
  * entry that is not there.
+ *
+ * `ROSTER_TOKEN` is one token in plain form, for hosts that deploy from a form
+ * (see `plainTokenEntry`). It may sit next to `ROSTER_TOKENS`, under a name of
+ * its own and with a token of its own.
  */
 export function readTokenEntries(env: Env): TokenEntry[] | null {
   const raw = trimmed(env, 'ROSTER_TOKENS');
-  if (!raw) return null;
-  const entries = parseTokenEntries(raw);
+  const plain = trimmed(env, 'ROSTER_TOKEN');
+  if (!raw && !plain) return null;
+
+  const entries = raw ? parseTokenEntries(raw) : [];
   // Reachable with a value made only of separators, e.g. ROSTER_TOKENS=",".
-  if (entries.length === 0) {
+  if (raw && entries.length === 0) {
     throw new Error('ROSTER_TOKENS is set but contains no entries.');
   }
-  return entries;
+  if (!plain) return entries;
+
+  const entry = plainTokenEntry(
+    trimmed(env, 'ROSTER_TOKEN_NAME') || DEFAULT_PLAIN_TOKEN_NAME,
+    plain,
+  );
+  if (entries.some((other) => other.name === entry.name)) {
+    throw new Error(
+      `ROSTER_TOKEN signs in as "${entry.name}", and ROSTER_TOKENS lists that name too. ` +
+        'One entry per name: set ROSTER_TOKEN_NAME to another name, or remove one of them.',
+    );
+  }
+  if (entries.some((other) => other.hash.equals(entry.hash))) {
+    throw new Error(
+      'ROSTER_TOKEN is the same token as an entry in ROSTER_TOKENS. Every name needs its own token.',
+    );
+  }
+  return [...entries, entry];
 }
 
 /**
@@ -243,7 +270,7 @@ export function buildAuthSetup(env: Env, overrides: AuthSetupOverrides = {}): Au
     // they face by picking which header to send. There is no ordering of a
     // strong and a weak credential path that is stronger than the weak one.
     throw new Error(
-      'ROSTER_ALLOW_DEV_OWNER=1 and ROSTER_TOKENS are both set. These are two ' +
+      'ROSTER_ALLOW_DEV_OWNER=1 and API tokens (ROSTER_TOKENS or ROSTER_TOKEN) are both set. These are two ' +
         'different answers to "who is calling", and running both would let a caller ' +
         'choose. Refusing to start. Unset ROSTER_ALLOW_DEV_OWNER to use API tokens, or ' +
         'unset ROSTER_TOKENS for local development.',
@@ -267,6 +294,12 @@ export function buildAuthSetup(env: Env, overrides: AuthSetupOverrides = {}): Au
     // an operator reading the log wants confirmed.
     const names = entries.map((entry) => entry.name).join(', ');
     const notes = [`Auth: API tokens — ${entries.length} configured (${names}).`];
+    if (trimmed(env, 'ROSTER_TOKEN')) {
+      notes.push(
+        'Auth: ROSTER_TOKEN holds a token in plain form. Where you can run the token ' +
+          'command, a hash in ROSTER_TOKENS is safer.',
+      );
+    }
 
     const settings = readSignInSettings(env);
     if (!settings) return { resolver: tokens, notes };
@@ -297,7 +330,7 @@ export function buildAuthSetup(env: Env, overrides: AuthSetupOverrides = {}): Au
   }
 
   throw new Error(
-    'No authentication is configured: neither ROSTER_TOKENS nor ' +
+    'No authentication is configured: neither ROSTER_TOKENS, ROSTER_TOKEN nor ' +
       'ROSTER_ALLOW_DEV_OWNER=1 is set. The gateway would answer 401 to every ' +
       'request while reporting itself healthy. Refusing to start — see .env.example.',
   );
