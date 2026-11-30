@@ -1,0 +1,391 @@
+/**
+ * ConnectorRouter — curated flat forwarding.
+ *
+ * Exposes each connector's curated tools under their Roster-facing names, each
+ * augmented with a required `account` alias param, plus a `roster_call` escape
+ * hatch for the long tail. On a call it:
+ *   1. takes owner_id from the VERIFIED context — never from tool args;
+ *   2. resolves the aliased account to a fresh token (owner-scoped);
+ *   3. strips the Roster-only `account` param and forwards to the upstream,
+ *      reshaping the arguments first when the tool declares `upstreamArgs`;
+ *   4. redacts the result before it can reach the model or logs.
+ *
+ * Every error is returned as an `isError` tool result with a safe, redacted
+ * message rather than thrown — the model should see "account not found", not a
+ * broken transport.
+ */
+
+import {
+  upstreamArguments,
+  upstreamToolName,
+  type ConnectorDefinition,
+  type ConnectorRegistry,
+  type ConnectorToolSpec,
+  type UpstreamCaller,
+} from '@roster/connector-sdk';
+import { AccountService } from '@roster/accounts';
+import { redactSecrets } from '@roster/redaction';
+import type { RosterContext } from './server';
+import { DenyWriteConfirmer } from './write-gate';
+import { RateLimitedError, type RateLimiter } from './rate-limit';
+
+const ROSTER_CALL = 'roster_call';
+
+export interface ToolDescriptor {
+  name: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
+}
+
+export interface ToolResult {
+  // Index signature keeps this structurally assignable to the MCP SDK's
+  // passthrough CallToolResult.
+  [x: string]: unknown;
+  content: Array<{ type: 'text'; text: string }>;
+  isError: boolean;
+}
+
+export interface ProviderInfo {
+  id: string;
+  displayName: string;
+  tools: string[];
+}
+
+interface Resolved {
+  def: ConnectorDefinition;
+  spec: ConnectorToolSpec | null; // null when reached via roster_call (raw upstream tool)
+  upstreamTool: string;
+  /** What the upstream receives. `forwardArgs` is what the person is shown. */
+  upstreamArgs: Record<string, unknown>;
+}
+
+export class ConnectorRouter {
+  constructor(
+    private readonly registry: ConnectorRegistry,
+    private readonly accounts: AccountService,
+    private readonly upstream: UpstreamCaller,
+    /** Absent = unlimited. Wired in production; omitted by tests about routing. */
+    private readonly rateLimiter?: RateLimiter,
+  ) {}
+
+  /** Catalog for roster_list_providers (no secrets). */
+  providers(): ProviderInfo[] {
+    return this.registry.list().map((d) => ({
+      id: d.id,
+      displayName: d.displayName,
+      tools: d.tools.map((t) => t.name),
+    }));
+  }
+
+  /** MCP tool descriptors: every curated tool + the roster_call escape hatch. */
+  toolDescriptors(): ToolDescriptor[] {
+    const tools: ToolDescriptor[] = [];
+    for (const def of this.registry.list()) {
+      for (const spec of def.tools) {
+        tools.push({
+          name: spec.name,
+          description: spec.description,
+          inputSchema: withAccountParam(spec.inputSchema),
+        });
+      }
+    }
+    tools.push({
+      name: ROSTER_CALL,
+      description:
+        'Escape hatch: call any tool on a connected account by name. Use for ' +
+        'tools not in the curated set.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          provider: { type: 'string', description: 'Connector id, e.g. "linear".' },
+          account: { type: 'string', description: 'Connected account alias to act as.' },
+          tool: { type: 'string', description: 'Upstream tool name to invoke.' },
+          args: { type: 'object', description: 'Arguments for the upstream tool.' },
+        },
+        required: ['provider', 'account', 'tool'],
+      },
+    });
+    return tools;
+  }
+
+  handles(name: string): boolean {
+    if (name === ROSTER_CALL) return true;
+    return this.registry.list().some((d) => d.tools.some((t) => t.name === name));
+  }
+
+  async call(name: string, args: Record<string, unknown>, ctx: RosterContext): Promise<ToolResult> {
+    // Hoisted so the catch path can also strip the exact token — an upstream
+    // that THROWS may echo it in the exception message, which pattern-based
+    // redaction alone would miss for an unrecognized token shape.
+    let injectedToken = '';
+    try {
+      const { provider, alias, forwardArgs, resolved } = this.plan(name, args);
+      const mutating = isMutating(name, resolved.spec);
+
+      // Checked BEFORE the account is resolved, so a flood costs nothing: no
+      // database round trip, no decryption, and — critically — no confirmation
+      // prompt. Rate limiting a write after prompting would turn throttling into
+      // a way to spam the user.
+      if (this.rateLimiter) {
+        const decision = this.rateLimiter.check(
+          { ownerId: ctx.ownerId, provider, alias },
+          mutating,
+        );
+        if (!decision.allowed) return this.fail(new RateLimitedError(decision), injectedToken);
+      }
+
+      // owner_id comes ONLY from the verified context.
+      const account = await this.accounts.getAccessToken({
+        ownerId: ctx.ownerId,
+        provider,
+        alias,
+      });
+      injectedToken = account.accessToken;
+
+      // Confirmation happens AFTER the account resolves, so the prompt can name
+      // the email, and BEFORE anything reaches the provider. An unknown alias
+      // therefore fails without ever bothering the user.
+      if (mutating) {
+        const confirmer = ctx.confirmWrite ?? new DenyWriteConfirmer();
+        const decision = await confirmer.confirm({
+          provider,
+          alias,
+          accountEmail: account.accountEmail,
+          // For the escape hatch the name that matters is the one being
+          // forwarded: "roster_call" says nothing about what will happen.
+          tool: name === ROSTER_CALL ? `${resolved.upstreamTool} (through ${ROSTER_CALL})` : name,
+          args: forwardArgs,
+          // For a change approved later on a page. The account is resolved
+          // again then, so an access token that expired meanwhile is renewed,
+          // and the owner is still the one from this verified call.
+          perform: async () => {
+            let token = '';
+            try {
+              const fresh = await this.accounts.getAccessToken({
+                ownerId: ctx.ownerId,
+                provider,
+                alias,
+              });
+              token = fresh.accessToken;
+              const later = await this.upstream.call({
+                connectorId: resolved.def.id,
+                tool: resolved.upstreamTool,
+                args: resolved.upstreamArgs,
+                upstream: resolved.def.upstream,
+                accessToken: token,
+              });
+              const shown = this.ok(later.content, later.isError, token);
+              return { ok: !later.isError, detail: shown.content[0]?.text ?? '' };
+            } catch (err) {
+              return { ok: false, detail: this.fail(err, token).content[0]?.text ?? '' };
+            }
+          },
+        });
+        if (!decision.approved) {
+          return this.fail(
+            new WriteRefusedError(decision.reason ?? 'Write not confirmed.'),
+            injectedToken,
+          );
+        }
+      }
+      const result = await this.upstream.call({
+        connectorId: resolved.def.id,
+        tool: resolved.upstreamTool,
+        args: resolved.upstreamArgs,
+        upstream: resolved.def.upstream,
+        accessToken: account.accessToken,
+      });
+      return this.ok(result.content, result.isError, account.accessToken);
+    } catch (err) {
+      return this.fail(err, injectedToken);
+    }
+  }
+
+  /** Resolve a call to (provider, alias, forwardArgs, connector+tool). */
+  private plan(
+    name: string,
+    args: Record<string, unknown>,
+  ): {
+    provider: string;
+    alias: string;
+    forwardArgs: Record<string, unknown>;
+    resolved: Resolved;
+  } {
+    if (name === ROSTER_CALL) {
+      // SECURITY: roster_call is an unbounded escape hatch — it forwards ANY
+      // upstream tool, including destructive ones the curated set omits. Since
+      // its safety cannot be judged from a tool name the model supplied, it is
+      // ALWAYS treated as a write and always confirmed (see isMutating).
+      const provider = requireString(args, 'provider');
+      const alias = requireString(args, 'account');
+      const requested = requireString(args, 'tool');
+      const def = this.registry.get(provider);
+      const inner = (args.args ?? {}) as Record<string, unknown>;
+      // Accept EITHER the Roster-facing name or the raw upstream name, so a
+      // model that guesses "linear_list_issues" still hits upstream "list_issues".
+      // Unknown (long-tail) tools forward raw.
+      const byName = def.tools.find((t) => t.name === requested) ?? null;
+      if (!byName) refuseReshapedUpstream(def, requested);
+      const spec = byName ?? def.tools.find((t) => upstreamToolName(t) === requested) ?? null;
+      const upstreamTool = spec ? upstreamToolName(spec) : requested;
+      return {
+        provider,
+        alias,
+        forwardArgs: inner,
+        resolved: {
+          def,
+          spec,
+          upstreamTool,
+          upstreamArgs: byName ? upstreamArguments(byName, inner) : inner,
+        },
+      };
+    }
+
+    const match = this.find(name);
+    if (!match) throw new UnknownToolError(name);
+    const { def, spec } = match;
+    const alias = requireString(args, 'account');
+    const forwardArgs = { ...args };
+    delete forwardArgs.account;
+    if (spec.mutates) refuseUndeclared(spec, forwardArgs);
+    return {
+      provider: def.id,
+      alias,
+      forwardArgs,
+      resolved: {
+        def,
+        spec,
+        upstreamTool: upstreamToolName(spec),
+        // Built here, before the account is looked up and before anyone is
+        // asked: a call the connector refuses never reaches the prompt.
+        upstreamArgs: upstreamArguments(spec, forwardArgs),
+      },
+    };
+  }
+
+  private find(name: string): { def: ConnectorDefinition; spec: ConnectorToolSpec } | null {
+    for (const def of this.registry.list()) {
+      const spec = def.tools.find((t) => t.name === name);
+      if (spec) return { def, spec };
+    }
+    return null;
+  }
+
+  private ok(content: unknown, isError: boolean, injectedToken: string): ToolResult {
+    return {
+      content: [
+        { type: 'text', text: this.scrub(JSON.stringify(content, null, 2), injectedToken) },
+      ],
+      isError,
+    };
+  }
+
+  private fail(err: unknown, injectedToken = ''): ToolResult {
+    const message = err instanceof Error ? err.message : String(err);
+    return { content: [{ type: 'text', text: this.scrub(message, injectedToken) }], isError: true };
+  }
+
+  /**
+   * Strip the EXACT token we injected first — guarantees removal even for a
+   * provider token shape the pattern scanner doesn't recognize (e.g. Linear) —
+   * then run pattern-based redaction as defense-in-depth for any other secret.
+   */
+  private scrub(text: string, injectedToken: string): string {
+    const stripped = injectedToken.length > 0 ? text.split(injectedToken).join('[REDACTED]') : text;
+    return redactSecrets(stripped);
+  }
+}
+
+class UnknownToolError extends Error {
+  constructor(name: string) {
+    super(`Unknown tool: ${name}`);
+    this.name = 'UnknownToolError';
+  }
+}
+
+export class WriteRefusedError extends Error {
+  constructor(reason: string) {
+    super(`Write not performed. ${reason}`);
+    this.name = 'WriteRefusedError';
+  }
+}
+
+/**
+ * Does this call need confirmation?
+ *
+ * `roster_call` always does. It forwards ANY upstream tool by name, including
+ * destructive ones the curated set deliberately omits, so its safety cannot be
+ * decided from the tool name the model supplied — treating it as a write is the
+ * only assumption that fails safe.
+ */
+export function isMutating(name: string, spec: ConnectorToolSpec | null): boolean {
+  if (name === ROSTER_CALL) return true;
+  return spec?.mutates === true;
+}
+
+/**
+ * Refuse `roster_call` straight to an upstream tool the connector only offers
+ * reshaped (see `upstreamArgs`).
+ *
+ * A connector reshapes a tool because its raw arguments cannot be approved
+ * safely: Cloudflare's `execute` takes a whole script, and the prompt shows the
+ * first 120 characters of it, so a harmless first line could hide a delete.
+ * Letting `roster_call` forward the raw form would reopen exactly that, so the
+ * narrow tools are the only way in.
+ */
+function refuseReshapedUpstream(def: ConnectorDefinition, requested: string): void {
+  const via = def.tools.filter((t) => t.upstreamArgs && upstreamToolName(t) === requested);
+  if (via.length === 0) return;
+  throw new Error(
+    `"${requested}" cannot be called directly on ${def.displayName}: its arguments cannot ` +
+      `be approved safely as they are. Use ${via.map((t) => t.name).join(' or ')} instead.`,
+  );
+}
+
+/**
+ * Refuse an argument a write tool does not declare.
+ *
+ * The person approves what the prompt shows, and a declared argument is one
+ * whose meaning the tool states. An undeclared one the provider honours would
+ * change the write behind that: Linear's `save_issue`, behind
+ * `linear_create_issue`, UPDATES an existing issue when it is given an `id`.
+ * Checked before the account is looked up, so nobody is asked about a call
+ * that will not run. Reads are not approved, so they are left as they were.
+ */
+function refuseUndeclared(spec: ConnectorToolSpec, args: Record<string, unknown>): void {
+  const declared = (spec.inputSchema as { properties?: Record<string, unknown> }).properties;
+  if (!declared) return;
+  const extra = Object.keys(args).filter((key) => !Object.hasOwn(declared, key));
+  if (extra.length === 0) return;
+  throw new Error(
+    `${spec.name} does not take ${extra
+      .slice(0, 5)
+      .map((key) => `"${key.slice(0, 64)}"`)
+      .join(', ')}. It takes ${Object.keys(declared).join(', ')}.`,
+  );
+}
+
+function requireString(args: Record<string, unknown>, key: string): string {
+  const v = args[key];
+  if (typeof v !== 'string' || v.length === 0) {
+    throw new Error(`Missing required "${key}" argument`);
+  }
+  return v;
+}
+
+/** Add the required `account` alias param without mutating the connector's schema. */
+function withAccountParam(schema: Record<string, unknown>): Record<string, unknown> {
+  const base = schema as { properties?: Record<string, unknown>; required?: string[] };
+  return {
+    ...schema,
+    type: 'object',
+    properties: {
+      account: {
+        type: 'string',
+        description: 'Which connected account (alias) to act as, e.g. "business".',
+      },
+      ...(base.properties ?? {}),
+    },
+    required: ['account', ...(base.required ?? [])],
+  };
+}

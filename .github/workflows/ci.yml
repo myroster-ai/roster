@@ -1,0 +1,102 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # Lets release.yml run exactly these checks before it publishes anything.
+  workflow_call:
+
+# Nothing here writes to the repository. Stated, so that a new step cannot
+# quietly inherit more than it needs.
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+
+    # Without a database the AccountDirectory contract suite skips the Postgres
+    # implementation entirely and still reports green — so every Postgres
+    # guarantee (owner scoping, partial-index uniqueness, epoch-ms <-> timestamptz)
+    # rested on someone running a database by hand. This makes the suite
+    # load-bearing.
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: roster
+          POSTGRES_DB: roster
+        ports:
+          - 5432:5432
+        # The job does not start until Postgres answers, so no sleep/retry here.
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      # Pinned to commits, not tags — a tag can be repointed by whoever holds the
+      # action's repository. Each is the commit of the release named beside it;
+      # Dependabot reads that comment and moves both together.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run format:check
+      - run: pnpm run typecheck
+
+      # The website is a static export, and typecheck alone does not prove it
+      # still exports: a page that reads the request, or a route without
+      # `force-static`, compiles and then fails here. It needs no network at
+      # run time, but the build downloads the fonts it self-hosts.
+      - run: pnpm --filter @roster/website build
+
+      # The contract suite applies drizzle/0000_init.sql itself in setupAll, so
+      # there is no separate migration step to drift out of date.
+      #
+      # No "did Postgres really run?" assertion here on purpose: the suite itself
+      # throws when CI is set and this variable is not, so dropping the service or
+      # renaming the variable fails the build at the source rather than relying on
+      # a grep in YAML that someone has to remember to keep in step.
+      - run: pnpm run test
+        env:
+          ROSTER_TEST_DATABASE_URL: postgres://postgres:roster@127.0.0.1:5432/roster
+          # Lets the sweep-capability suite CREATE ROLE, which it needs because
+          # every interesting case is non-superuser: `postgres` is exempt from RLS
+          # and reports "can sweep" whatever the policies say, which is exactly how
+          # a refresh path that could see no rows stayed invisible.
+          #
+          # Off by default everywhere else. ROSTER_TEST_DATABASE_URL may well point
+          # at a database somebody cares about, and on Supabase — whose `postgres`
+          # is not a superuser — CREATE ROLE fails outright. Here the database is a
+          # service container discarded with the job, so the assertion this flag
+          # makes ("this database is disposable") is simply true.
+          #
+          # The suite throws when CI is set and this is not, for the same reason
+          # the line above has no grep guarding it: the only test covering the
+          # role-membership check would otherwise skip and still report green.
+          ROSTER_TEST_ALLOW_CREATE_ROLE: '1'
+
+  # The container image and compose.yaml, started the way someone installing
+  # Roster would start them. The unit tests cannot see any of this: whether the
+  # bundle finds its dependencies inside the image, whether `migrate` leaves the
+  # gateway able to log in as its least-privilege role, whether row-level
+  # security is then in force. See scripts/smoke-test.sh for the full list.
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: docker build --build-arg ROSTER_VERSION=0.0.0-ci -t roster:ci .
+      - run: scripts/smoke-test.sh
+        env:
+          ROSTER_IMAGE: roster:ci

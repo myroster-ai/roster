@@ -1,0 +1,40 @@
+# What `docker build` is NOT allowed to see.
+#
+# Written as an allowlist: everything is excluded, then the few things the
+# build needs are let back in. A denylist fails open — a new local file, such
+# as a settings file holding real credentials, would be sent to the builder
+# the day it appeared. This way it stays out unless someone lists it here.
+*
+
+# Dependency resolution.
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!tsconfig.base.json
+
+# Source the gateway is built from.
+!apps/gateway-server/package.json
+!apps/gateway-server/tsconfig.json
+!apps/gateway-server/build.mjs
+!apps/gateway-server/check-externals.mjs
+!apps/gateway-server/src
+!packages
+
+# apps/website is deliberately absent, manifest included: nothing of it is
+# built here, and pnpm installs the gateway's dependencies without it.
+
+# Shipped as files next to the bundle.
+!assets/brand
+!LICENSE
+!NOTICE
+
+# Let back in above as whole directories, so trim what they drag along.
+# Settings files first, and by pattern, so no directory rule can re-admit one.
+**/.env
+**/.env.*
+**/node_modules
+**/dist
+**/test
+**/*.test.ts
+**/.DS_Store
+assets/brand/source

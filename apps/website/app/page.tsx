@@ -1,0 +1,438 @@
+import type { Metadata } from 'next';
+import Link from 'next/link';
+import { Lineup } from '@/components/lineup';
+import { SiteFooter, SiteHeader, SkipLink } from '@/components/site-chrome';
+import { ApprovalPrompt } from '@/components/transcript';
+import { links } from '@/site.config';
+
+/*
+ * COPY RULES for this page. Every sentence has to be true of the code in this
+ * repository on the day it ships:
+ *
+ *  - No testimonials, logos, user counts, awards or "trusted by".
+ *  - Roster is self-hosted and there is no hosted service. Nothing here may
+ *    suggest that anyone but the reader holds their tokens.
+ *  - Connectors are listed with their real limits: Gmail is read-and-draft and
+ *    needs an OAuth client of the reader's own, and the card says so. Anything
+ *    not built sits under a heading that says so.
+ *  - The mark cannot say "many accounts, one active" on its own — the brand
+ *    guide says so explicitly. That is this page's central job, so the headline
+ *    and the lineup card both state it.
+ *  - Short. One idea per section, a sentence or two each; the docs hold the
+ *    rest, and every section links to them.
+ */
+
+export const metadata: Metadata = { alternates: { canonical: '/' } };
+
+export default function Home() {
+  return (
+    <>
+      <SkipLink />
+      <SiteHeader />
+
+      <main id="main">
+        <Hero />
+        <WorksWith />
+        <HowItWorks />
+        <Writes />
+        <Security />
+        <Connectors />
+        <QuickStart />
+        <OpenSource />
+      </main>
+
+      <SiteFooter />
+    </>
+  );
+}
+
+const primaryButton =
+  'inline-flex items-center rounded-full bg-ink px-6 py-3 text-sm font-medium text-paper transition-transform hover:-translate-y-0.5';
+const secondaryButton =
+  'inline-flex items-center rounded-full border border-ink px-6 py-3 text-sm font-medium text-ink transition-colors hover:bg-ink hover:text-paper';
+const textLink = 'font-medium text-ink underline decoration-1 underline-offset-4';
+
+function Eyebrow({ children }: { children: React.ReactNode }) {
+  return (
+    <p className="font-mono text-[11px] tracking-[0.16em] text-ink/65 uppercase">{children}</p>
+  );
+}
+
+/* -------------------------------------------------------------------- hero */
+
+function Hero() {
+  return (
+    <section className="relative overflow-hidden">
+      <div aria-hidden="true" className="ruled pointer-events-none absolute inset-0" />
+      <div className="relative mx-auto grid max-w-6xl items-center gap-14 px-6 pt-14 pb-20 sm:pt-20 lg:grid-cols-[minmax(0,1.05fr)_minmax(0,1fr)] lg:gap-16 lg:pb-28">
+        <div>
+          <Eyebrow>Open source · self-hosted MCP server</Eyebrow>
+
+          <h1 className="display-condensed mt-6 text-[2.9rem] sm:text-[4.8rem] lg:text-[4.2rem] xl:text-[5.2rem]">
+            <span className="block whitespace-nowrap">Every account.</span>
+            <span className="block whitespace-nowrap">One assistant.</span>
+          </h1>
+
+          <p className="mt-7 max-w-md text-lg leading-relaxed text-ink/75">
+            Name your accounts <b className="font-semibold text-ink">work</b>,{' '}
+            <b className="font-semibold text-ink">personal</b>,{' '}
+            <b className="font-semibold text-ink">client-acme</b>, and just say which one. Your
+            tokens stay on your server, never with the model.
+          </p>
+
+          <div className="mt-9 flex flex-wrap items-center gap-3">
+            <a href={links.gettingStarted} className={primaryButton}>
+              Get started
+            </a>
+            <a href={links.repo} className={secondaryButton}>
+              View on GitHub
+            </a>
+          </div>
+        </div>
+
+        <Lineup />
+      </div>
+    </section>
+  );
+}
+
+/* -------------------------------------------------------------- works with */
+
+const clients = ['Claude Code', 'Claude desktop & web', 'Cursor', 'VS Code'];
+
+function WorksWith() {
+  return (
+    <section aria-label="Works with" className="border-y border-ink bg-ink text-paper">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-8 gap-y-2 px-6 py-4">
+        <span className="font-mono text-[11px] tracking-[0.16em] text-bench uppercase">
+          Works with
+        </span>
+        <ul className="m-0 flex list-none flex-wrap gap-x-6 gap-y-1 p-0 text-sm">
+          {clients.map((c) => (
+            <li key={c}>{c}</li>
+          ))}
+        </ul>
+        <a
+          href={links.clients}
+          className="ml-auto text-sm text-bench underline underline-offset-4 hover:text-paper"
+        >
+          Any MCP client
+        </a>
+      </div>
+    </section>
+  );
+}
+
+/* ----------------------------------------------------------- how it works */
+
+const steps = [
+  {
+    title: 'Run it',
+    body: 'One Compose file and a Postgres database, on your laptop or your own server.',
+  },
+  {
+    title: 'Connect & name',
+    body: 'Sign in to each account on the app’s own page, once, and give it a name.',
+  },
+  {
+    title: 'Say which one',
+    body: 'Every tool takes an account. Roster adds the right key and forwards the call.',
+  },
+];
+
+function HowItWorks() {
+  return (
+    <section id="how" className="scroll-mt-16">
+      <div className="mx-auto max-w-6xl px-6 py-24 sm:py-28">
+        <Eyebrow>How it works</Eyebrow>
+        <h2 className="display-condensed mt-5 text-5xl sm:text-6xl">Three moves.</h2>
+
+        <ol className="m-0 mt-14 grid list-none gap-10 p-0 sm:grid-cols-3 sm:gap-8">
+          {steps.map((s, i) => (
+            <li key={s.title} className="border-t-2 border-ink pt-5">
+              <span className="font-display text-6xl font-extrabold tracking-[-0.04em] text-ink/15">
+                {String(i + 1).padStart(2, '0')}
+              </span>
+              <h3 className="mt-3 text-2xl">{s.title}</h3>
+              <p className="mt-2 leading-relaxed text-ink/70">{s.body}</p>
+            </li>
+          ))}
+        </ol>
+
+        <p className="mt-12 text-ink/70">
+          New to this?{' '}
+          <Link href="/how-it-works" className={textLink}>
+            Roster in plain language
+          </Link>
+        </p>
+      </div>
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------------ writes */
+
+function Writes() {
+  return (
+    <section className="border-t border-hairline bg-surface">
+      <div className="mx-auto grid max-w-6xl items-center gap-14 px-6 py-24 sm:py-28 lg:grid-cols-2">
+        <div>
+          <Eyebrow>Writes</Eyebrow>
+          <h2 className="display-condensed mt-5 text-5xl sm:text-6xl">
+            Nothing changes until you say so.
+          </h2>
+          <p className="mt-6 max-w-md text-lg leading-relaxed text-ink/75">
+            Before every write, you see the account and exactly what will be written. Decline, or no
+            answer, means no.
+          </p>
+        </div>
+        <ApprovalPrompt />
+      </div>
+    </section>
+  );
+}
+
+/* ---------------------------------------------------------------- security */
+
+/** Each fact is traceable to the code; the full list and the limits are in the docs. */
+const guarantees = [
+  {
+    title: 'Never shown to the model',
+    body: 'A token is decrypted in memory for one call. No tool returns it, and logs and errors are scrubbed.',
+  },
+  {
+    title: 'Encrypted at rest',
+    body: 'One key per token, wrapped by a master key that is never in the database.',
+  },
+  {
+    title: 'Kept apart',
+    body: 'Each person’s accounts are separated by row-level security, in Postgres itself.',
+  },
+  {
+    title: 'Signed releases',
+    body: 'Images ship with an SBOM and build provenance. No telemetry, no update check.',
+  },
+];
+
+function Security() {
+  return (
+    <section id="security" className="scroll-mt-16 border-t border-hairline">
+      <div className="mx-auto max-w-6xl px-6 py-24 sm:py-28">
+        <Eyebrow>Security</Eyebrow>
+        <h2 className="display-condensed mt-5 max-w-3xl text-5xl sm:text-6xl">
+          Your keys never meet the model.
+        </h2>
+
+        <div className="mt-14 grid gap-px overflow-hidden rounded-2xl border border-hairline bg-hairline sm:grid-cols-2">
+          {guarantees.map((g) => (
+            <div key={g.title} className="bg-paper p-7 sm:p-8">
+              <h3 className="text-xl">{g.title}</h3>
+              <p className="mt-2 leading-relaxed text-ink/70">{g.body}</p>
+            </div>
+          ))}
+        </div>
+
+        <p className="mt-8 text-ink/70">
+          <a href={links.limits} className={textLink}>
+            What it does not protect against
+          </a>
+          <span className="mx-3 text-ink/30">/</span>
+          <a href={links.security} className={textLink}>
+            Report a problem privately
+          </a>
+        </p>
+      </div>
+    </section>
+  );
+}
+
+/* -------------------------------------------------------------- connectors */
+
+/** Keep each in step with its package under packages/connectors. */
+const connectors = [
+  {
+    name: 'Linear',
+    status: 'Ready',
+    body: 'Issues, projects and comments.',
+    note: 'Nothing to set up.',
+    tools: 6,
+  },
+  {
+    name: 'Cloudflare',
+    status: 'Ready',
+    body: 'The whole API: reads, and changes you approve.',
+    note: 'Nothing to set up.',
+    tools: 4,
+  },
+  {
+    name: 'Slack',
+    status: 'Ready',
+    body: 'Search, read, draft and send.',
+    note: 'Needs a Slack app of your own.',
+    tools: 10,
+  },
+  {
+    name: 'Gmail',
+    status: 'Ready',
+    body: 'Read and draft. It cannot send or delete.',
+    note: 'Needs a Google OAuth client of your own. Personal Gmail accounts reconnect weekly.',
+    tools: 6,
+  },
+];
+
+const planned = ['Notion', 'Atlassian'];
+
+function Connectors() {
+  return (
+    <section id="connectors" className="scroll-mt-16 border-t border-hairline">
+      <div className="mx-auto max-w-6xl px-6 py-24 sm:py-28">
+        <div className="flex flex-wrap items-end justify-between gap-6">
+          <div>
+            <Eyebrow>Connectors</Eyebrow>
+            <h2 className="display-condensed mt-5 text-5xl sm:text-6xl">On the roster.</h2>
+          </div>
+          <a href={links.connectors} className={textLink}>
+            Setup and limits for each
+          </a>
+        </div>
+
+        <div className="mt-14 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+          {connectors.map((c) => (
+            <div
+              key={c.name}
+              className="flex flex-col rounded-2xl border border-ink p-7 transition-transform hover:-translate-y-1"
+            >
+              <div className="flex items-center justify-between gap-4">
+                <h3 className="text-3xl">{c.name}</h3>
+                <span className="rounded-full border border-hairline px-2.5 py-0.5 font-mono text-[10px] tracking-[0.12em] uppercase">
+                  {c.status}
+                </span>
+              </div>
+              <p className="mt-4 text-lg leading-snug">{c.body}</p>
+              <p className="mt-1 text-sm text-ink/65">{c.note}</p>
+              <p className="mt-auto pt-8 font-mono text-[12px] text-ink/65">{c.tools} tools</p>
+            </div>
+          ))}
+        </div>
+
+        <p className="mt-6 text-sm text-ink/65">
+          Planned, not built: {planned.join(', ')}.{' '}
+          <a href={links.discussions} className={textLink}>
+            Ask for one
+          </a>{' '}
+          or{' '}
+          <a href={links.contributing} className={textLink}>
+            write it
+          </a>
+          .
+        </p>
+      </div>
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------- quick start */
+
+/**
+ * The same commands as the README, so a visitor can judge how much work
+ * "self-hosted" means. The guide it links to is the one kept complete.
+ */
+const quickStart = [
+  {
+    comment: '# Get the Compose file',
+    lines: [
+      'mkdir roster && cd roster',
+      `curl -fsSLO ${links.repo}/releases/latest/download/compose.yaml`,
+    ],
+  },
+  { comment: '# Generate the secrets into .env (five lines, in the guide)', lines: [] },
+  {
+    comment: '# Make your token, then start',
+    lines: ['docker run --rm ghcr.io/myroster-ai/roster token alice', 'docker compose up -d'],
+  },
+  {
+    comment: '# Add it to your assistant',
+    lines: [
+      'claude mcp add --transport http roster http://127.0.0.1:8080/mcp \\',
+      '  --header "Authorization: Bearer rst_…"',
+    ],
+  },
+];
+
+function QuickStart() {
+  return (
+    <section id="start" className="scroll-mt-16 border-t border-hairline">
+      <div className="mx-auto grid max-w-6xl items-center gap-14 px-6 py-24 sm:py-28 lg:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]">
+        <div>
+          <Eyebrow>Self-hosted</Eyebrow>
+          <h2 className="display-condensed mt-5 text-5xl sm:text-6xl">Yours, on your machine.</h2>
+          <p className="mt-6 max-w-md text-lg leading-relaxed text-ink/75">
+            Docker is all you need. There is no hosted Roster and no account to make: you run it,
+            and you hold the keys.
+          </p>
+          <div className="mt-9 flex flex-wrap items-center gap-5">
+            <a href={links.gettingStarted} className={primaryButton}>
+              Read the guide
+            </a>
+            <a href={links.deployment} className={textLink}>
+              Put it on a server
+            </a>
+          </div>
+        </div>
+
+        <div className="min-w-0 overflow-hidden rounded-2xl bg-ink text-paper shadow-[8px_8px_0_0_var(--color-bench)]">
+          <div className="flex items-center gap-1.5 border-b border-paper/10 px-4 py-3">
+            <span className="h-2.5 w-2.5 rounded-full bg-paper/20" />
+            <span className="h-2.5 w-2.5 rounded-full bg-paper/20" />
+            <span className="h-2.5 w-2.5 rounded-full bg-paper/20" />
+          </div>
+          <pre className="m-0 overflow-x-auto p-5 font-mono text-[13px] leading-relaxed sm:p-6">
+            <code>
+              {quickStart.map((block, i) => (
+                <span key={block.comment} className="block">
+                  {i > 0 && '\n'}
+                  <span className="text-bench">{block.comment}</span>
+                  {'\n'}
+                  {block.lines.map((line) => (
+                    <span key={line}>
+                      {line}
+                      {'\n'}
+                    </span>
+                  ))}
+                </span>
+              ))}
+            </code>
+          </pre>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/* ------------------------------------------------------------- open source */
+
+function OpenSource() {
+  return (
+    <section id="open-source" className="scroll-mt-16 border-t border-ink">
+      <div className="mx-auto max-w-6xl px-6 py-24 text-center sm:py-32">
+        <h2 className="display-condensed mx-auto max-w-4xl text-6xl sm:text-8xl">
+          Open source. And early.
+        </h2>
+        <p className="mx-auto mt-7 max-w-xl text-lg leading-relaxed text-ink/75">
+          Apache-2.0, pre-1.0, built in the open. No paid tier and nothing to buy.
+        </p>
+        <div className="mt-10 flex flex-wrap items-center justify-center gap-3">
+          <a href={links.repo} className={primaryButton}>
+            Star it on GitHub
+          </a>
+          <a href={links.discussions} className={secondaryButton}>
+            Join the discussion
+          </a>
+          <a href={links.contributing} className={secondaryButton}>
+            Contribute
+          </a>
+        </div>
+      </div>
+    </section>
+  );
+}

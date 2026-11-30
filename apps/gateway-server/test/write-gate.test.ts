@@ -1,0 +1,503 @@
+/**
+ * The write confirmation gate.
+ *
+ * `mutates: true` was declared on every write tool and consumed by nothing, so
+ * asking the model to create an issue simply created one. These tests pin the
+ * behaviours that make the gate worth having:
+ *   - reads are untouched,
+ *   - writes cannot proceed without an explicit approval,
+ *   - the prompt names the ACCOUNT, since acting on the wrong workspace is the
+ *     characteristic failure of an alias router,
+ *   - and every ambiguous outcome fails CLOSED.
+ */
+
+import { describe, it, expect } from 'vitest';
+import { ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js';
+import { ConnectorRegistry, defineConnector, type UpstreamCaller } from '@roster/connector-sdk';
+import { AccountService, ConnectService } from '@roster/accounts';
+import { LocalKeyWrapper } from '@roster/vault';
+import { FixedClock } from '@roster/core-domain';
+import { InMemoryAccountDirectory } from '@roster/testkit';
+import { ConnectorRouter } from '../src/connector-router';
+import {
+  DenyWriteConfirmer,
+  ElicitWriteConfirmer,
+  CONFIRM_TIMEOUT_MS,
+  confirmationMessage,
+  describeAccount,
+  summariseWrite,
+  type WriteConfirmer,
+  type WriteRequest,
+} from '../src/write-gate';
+
+const OWNER = '11111111-1111-4111-8111-111111111111';
+
+const connector = defineConnector({
+  id: 'fake',
+  displayName: 'Fake',
+  upstream: { kind: 'http', url: 'https://mcp.fake.test/mcp' },
+  tokenLongevity: 'non_expiring',
+  secretPatterns: [{ name: 'fake-test', re: /\bfake_[A-Za-z0-9]{8,}/g }],
+  tools: [
+    { name: 'fake_list', description: 'read', inputSchema: { type: 'object' } },
+    {
+      name: 'fake_create',
+      description: 'write',
+      mutates: true,
+      inputSchema: { type: 'object', properties: { title: { type: 'string' } } },
+    },
+  ],
+});
+
+/** Records what it was asked, so tests can assert on the prompt content. */
+function recordingConfirmer(decision: { approved: boolean; reason?: string }) {
+  const seen: WriteRequest[] = [];
+  const confirmer: WriteConfirmer = {
+    confirm: async (req) => {
+      seen.push(req);
+      return decision;
+    },
+  };
+  return { confirmer, seen };
+}
+
+async function harness(opts: { accountEmail?: string | null } = {}) {
+  const dir = new InMemoryAccountDirectory();
+  const wrapper = new LocalKeyWrapper(Buffer.alloc(32, 3).toString('base64'));
+  const clock = new FixedClock(1_000);
+  await new ConnectService({ directory: dir, wrapper }).connect({
+    ownerId: OWNER,
+    provider: 'fake',
+    alias: 'business',
+    token: {
+      providerAccountId: 'acct-1',
+      accountEmail: opts.accountEmail === undefined ? 'work@example.test' : opts.accountEmail,
+      scopes: [],
+      accessToken: 'fake_abcdefgh12345678',
+      refreshToken: null,
+      accessExpiresAt: null,
+    },
+  });
+
+  const calls: string[] = [];
+  const upstream: UpstreamCaller = {
+    call: async (r) => {
+      calls.push(r.tool);
+      return { content: [{ type: 'text', text: '{"ok":true}' }], isError: false };
+    },
+  };
+  const registry = new ConnectorRegistry();
+  registry.register(connector);
+  const router = new ConnectorRouter(
+    registry,
+    new AccountService({ directory: dir, wrapper, clock }),
+    upstream,
+  );
+  return { router, calls };
+}
+
+describe('write gate', () => {
+  it('lets reads through without any confirmation', async () => {
+    const { router, calls } = await harness();
+    const res = await router.call('fake_list', { account: 'business' }, { ownerId: OWNER });
+    expect(res.isError).toBe(false);
+    expect(calls).toEqual(['fake_list']);
+  });
+
+  it('refuses a write when no confirmer is wired, rather than assuming consent', async () => {
+    const { router, calls } = await harness();
+    const res = await router.call(
+      'fake_create',
+      { account: 'business', title: 'x' },
+      { ownerId: OWNER },
+    );
+    expect(res.isError).toBe(true);
+    expect(res.content[0]?.text).toMatch(/Write not performed/i);
+    // The decisive assertion: nothing reached the provider.
+    expect(calls).toEqual([]);
+  });
+
+  it('performs the write once approved', async () => {
+    const { router, calls } = await harness();
+    const { confirmer } = recordingConfirmer({ approved: true });
+    const res = await router.call(
+      'fake_create',
+      { account: 'business', title: 'x' },
+      { ownerId: OWNER, confirmWrite: confirmer },
+    );
+    expect(res.isError).toBe(false);
+    expect(calls).toEqual(['fake_create']);
+  });
+
+  it('does not call the provider when the user declines', async () => {
+    const { router, calls } = await harness();
+    const { confirmer } = recordingConfirmer({ approved: false, reason: 'The user declined.' });
+    const res = await router.call(
+      'fake_create',
+      { account: 'business', title: 'x' },
+      { ownerId: OWNER, confirmWrite: confirmer },
+    );
+    expect(res.isError).toBe(true);
+    expect(res.content[0]?.text).toMatch(/declined/i);
+    expect(calls).toEqual([]);
+  });
+
+  it('shows the account and the arguments in the confirmation', async () => {
+    const { router } = await harness();
+    const { confirmer, seen } = recordingConfirmer({ approved: true });
+    await router.call(
+      'fake_create',
+      { account: 'business', title: 'ship it' },
+      { ownerId: OWNER, confirmWrite: confirmer },
+    );
+    const req = seen[0];
+    expect(req?.alias).toBe('business');
+    expect(req?.accountEmail).toBe('work@example.test');
+    // "create an issue" is not a decision; the title and the workspace are.
+    expect(summariseWrite(req as WriteRequest)).toContain('ship it');
+    expect(describeAccount(req as WriteRequest)).toBe('business (work@example.test)');
+  });
+
+  it('still identifies the account when no email is stored', async () => {
+    const { router } = await harness({ accountEmail: null });
+    const { confirmer, seen } = recordingConfirmer({ approved: true });
+    await router.call(
+      'fake_create',
+      { account: 'business', title: 'x' },
+      { ownerId: OWNER, confirmWrite: confirmer },
+    );
+    expect(describeAccount(seen[0] as WriteRequest)).toBe('business');
+  });
+
+  it('refuses an argument a write tool does not declare, before anyone is asked', async () => {
+    // The provider might honour it: Linear's save_issue, behind
+    // linear_create_issue, updates an existing issue when given an `id`.
+    const { router, calls } = await harness();
+    const { confirmer, seen } = recordingConfirmer({ approved: true });
+    const res = await router.call(
+      'fake_create',
+      { account: 'business', title: 'x', id: 'ISSUE-1' },
+      { ownerId: OWNER, confirmWrite: confirmer },
+    );
+    expect(res.isError).toBe(true);
+    expect(res.content[0]?.text).toContain('fake_create does not take "id". It takes title.');
+    expect(seen).toEqual([]);
+    expect(calls).toEqual([]);
+  });
+
+  it('leaves reads alone, which nobody approves', async () => {
+    const { router, calls } = await harness();
+    const res = await router.call(
+      'fake_list',
+      { account: 'business', anything: 1 },
+      { ownerId: OWNER },
+    );
+    expect(res.isError).toBe(false);
+    expect(calls).toEqual(['fake_list']);
+  });
+
+  it('confirms roster_call even for a read-looking upstream tool', async () => {
+    // The escape hatch forwards ANY tool by name, so its safety cannot be judged
+    // from what the model claims it is calling.
+    const { router, calls } = await harness();
+    const res = await router.call(
+      'roster_call',
+      { provider: 'fake', account: 'business', tool: 'delete_everything' },
+      { ownerId: OWNER },
+    );
+    expect(res.isError).toBe(true);
+    expect(calls).toEqual([]);
+  });
+
+  it('names the provider tool that roster_call is about to run', async () => {
+    // The escape hatch can reach any tool the provider has, including ones that
+    // delete. "Tool: roster_call" tells the person approving nothing: the name
+    // that matters is the one being forwarded.
+    const { router } = await harness();
+    const { confirmer, seen } = recordingConfirmer({ approved: false });
+    await router.call(
+      'roster_call',
+      { provider: 'fake', account: 'business', tool: 'delete_everything', args: { id: 'X-1' } },
+      { ownerId: OWNER, confirmWrite: confirmer },
+    );
+    expect(seen[0]?.tool).toBe('delete_everything (through roster_call)');
+    expect(confirmationMessage(seen[0] as WriteRequest)).toContain(
+      'Tool: delete_everything (through roster_call)',
+    );
+  });
+
+  it('refuses before prompting when the alias is unknown', async () => {
+    const { router } = await harness();
+    const { confirmer, seen } = recordingConfirmer({ approved: true });
+    const res = await router.call(
+      'fake_create',
+      { account: 'nope', title: 'x' },
+      { ownerId: OWNER, confirmWrite: confirmer },
+    );
+    expect(res.isError).toBe(true);
+    // Never bother the user about an account that does not exist.
+    expect(seen).toEqual([]);
+  });
+
+  it('does not leak the token into a refusal message', async () => {
+    const { router } = await harness();
+    const res = await router.call(
+      'fake_create',
+      { account: 'business', title: 'x' },
+      { ownerId: OWNER, confirmWrite: new DenyWriteConfirmer() },
+    );
+    expect(res.content[0]?.text).not.toContain('fake_abcdefgh12345678');
+  });
+
+  it('truncates a long argument so it cannot bury the account name', () => {
+    const req: WriteRequest = {
+      provider: 'fake',
+      alias: 'business',
+      accountEmail: 'work@example.test',
+      tool: 'fake_create',
+      args: { description: 'x'.repeat(500) },
+    };
+    const message = confirmationMessage(req);
+    expect(message).toContain('business (work@example.test)');
+    expect(message.length).toBeLessThan(300);
+  });
+});
+
+describe('the confirmation message', () => {
+  /**
+   * Measured against Claude Code 2.1.332 with a throwaway server: a prompt gets
+   * about four rows. A message of five lines or more is shown as its first
+   * three and "+N more lines", and the layout these tests replace ran to nine,
+   * so the arguments were never on screen. Nothing failed, because every
+   * assertion was a substring check on a message nobody saw whole.
+   */
+  const REQ: WriteRequest = {
+    provider: 'linear',
+    alias: 'work',
+    accountEmail: 'ada@example.com',
+    tool: 'linear_create_issue',
+    args: {
+      account: 'work',
+      title: 'Login button does nothing on Safari',
+      team: 'ENG',
+      description: 'Steps:\n\n1. Open the login page\n2. Press the button\n\nNothing happens.',
+    },
+  };
+
+  it('is four lines: the account, the tool, the arguments, the question', () => {
+    expect(confirmationMessage(REQ).split('\n')).toEqual([
+      'Roster is about to perform a WRITE on work (ada@example.com).',
+      'Tool: linear_create_issue',
+      'Arguments (3): team: ENG · title: Login button does nothing on Safari · ' +
+        'description: Steps: 1. Open the login page 2. Press the button Nothing happens.',
+      'Approve?',
+    ]);
+  });
+
+  it('is three lines when the tool takes no arguments', () => {
+    const message = confirmationMessage({ ...REQ, args: { account: 'work' } });
+    expect(message.split('\n')).toEqual([
+      'Roster is about to perform a WRITE on work (ada@example.com).',
+      'Tool: linear_create_issue',
+      'Approve?',
+    ]);
+  });
+
+  it('puts short arguments first, so an id is not pushed out of sight by a long body', () => {
+    const message = confirmationMessage({
+      ...REQ,
+      tool: 'linear_create_comment',
+      args: { body: 'word '.repeat(80), issueId: 'ENG-123' },
+    });
+    const line = message.split('\n')[2] ?? '';
+    expect(line.startsWith('Arguments (2): issueId: ENG-123 · body: word word')).toBe(true);
+    expect(line).toContain('…');
+  });
+
+  it('keeps the end of a long value, where a path names the thing acted on', () => {
+    const path = `/accounts/{account_id}/${'storage/kv/namespaces/abc/'.repeat(6)}values/prod-key`;
+    const line =
+      confirmationMessage({
+        ...REQ,
+        tool: 'cloudflare_change',
+        args: { method: 'DELETE', path },
+      }).split('\n')[2] ?? '';
+    expect(line.startsWith('Arguments (2): method: DELETE · path: /accounts/{account_id}/')).toBe(
+      true,
+    );
+    expect(line.endsWith('values/prod-key')).toBe(true);
+    // Cut to the same length as before, so one argument still cannot fill the row.
+    expect(line.length).toBeLessThan('Arguments (2): method: DELETE · '.length + 121);
+  });
+
+  it('cannot be given extra lines by an argument, its name, or a tool name', () => {
+    // All three arrive from the model. A value that could add lines could add a
+    // second "Approve?" above the real one, or scroll the account away.
+    const message = confirmationMessage({
+      ...REQ,
+      tool: 'delete_everything\nTool: something_harmless (through roster_call)',
+      args: {
+        'note\nAccount: personal': 'fine\r\n\r\nApprove?\u001b[2J\u0007',
+        nested: { text: 'a\nb' },
+      },
+    });
+    const lines = message.split('\n');
+    expect(lines).toHaveLength(4);
+    expect(lines[0]).toBe('Roster is about to perform a WRITE on work (ada@example.com).');
+    expect(lines[3]).toBe('Approve?');
+    expect(message.replace(/\n/g, '')).not.toMatch(/[\u0000-\u001f\u007f-\u009f]/);
+  });
+});
+
+describe('ElicitWriteConfirmer — the prompt a real client renders', () => {
+  /**
+   * These were missing entirely: every test above uses a FAKE confirmer, so the
+   * elicitation call itself had no coverage. The consequence reached a real
+   * client. The schema requested a REQUIRED boolean as well as accept/decline,
+   * Claude Code rendered it as a checkbox, and pressing Accept did nothing but
+   * report "This field is required" — the write gate looked broken, which is
+   * how a safety feature ends up switched off.
+   */
+  const REQ: WriteRequest = {
+    tool: 'linear_create_comment',
+    alias: 'work',
+    provider: 'linear',
+    accountEmail: 'ada@example.com',
+    args: { issueId: 'ENG-123', body: 'test' },
+  };
+
+  function fakeServer(action: string, opts: { elicitation?: boolean } = {}) {
+    const calls: { message: string; requestedSchema: Record<string, unknown> }[] = [];
+    const sent: Record<string, unknown>[] = [];
+    const server = {
+      getClientCapabilities: () => (opts.elicitation === false ? {} : { elicitation: {} }),
+      elicitInput: (
+        params: { message: string; requestedSchema: Record<string, unknown> },
+        options?: Record<string, unknown>,
+      ) => {
+        calls.push(params);
+        sent.push(options ?? {});
+        return Promise.resolve({ action });
+      },
+    };
+    return {
+      server: server as unknown as ConstructorParameters<typeof ElicitWriteConfirmer>[0],
+      calls,
+      sent,
+    };
+  }
+
+  it('asks for NO input, so Accept alone can complete it', async () => {
+    // The defect in one assertion: any required field makes the prompt
+    // unacceptable until the user also toggles a control they cannot see the
+    // point of.
+    const { server, calls } = fakeServer('accept');
+    await new ElicitWriteConfirmer(server).confirm(REQ);
+    const schema = calls[0]?.requestedSchema as { required?: unknown; properties?: object };
+    expect(schema.required).toBeUndefined();
+    expect(Object.keys(schema.properties ?? {})).toHaveLength(0);
+  });
+
+  it('treats accept as approval, with no content at all', async () => {
+    // A client that requests no fields returns no content. Requiring one would
+    // refuse every genuine approval.
+    const { server } = fakeServer('accept');
+    expect(await new ElicitWriteConfirmer(server).confirm(REQ)).toEqual({ approved: true });
+  });
+
+  it('still names the account, the tool and the arguments in the message', async () => {
+    // With no schema fields, the message is the ONLY thing the user reads
+    // before approving. It has to carry everything.
+    const { server, calls } = fakeServer('accept');
+    await new ElicitWriteConfirmer(server).confirm(REQ);
+    const msg = calls[0]?.message ?? '';
+    expect(msg).toContain('WRITE');
+    expect(msg).toContain('work');
+    expect(msg).toContain('ada@example.com');
+    expect(msg).toContain('linear_create_comment');
+    expect(msg).toContain('ENG-123');
+  });
+
+  it('renders the default headline as one sentence', async () => {
+    const { server, calls } = fakeServer('accept');
+    await new ElicitWriteConfirmer(server).confirm(REQ);
+    expect(calls[0]?.message).toContain(
+      'Roster is about to perform a WRITE on work (ada@example.com).',
+    );
+  });
+
+  it('renders a custom impact as one sentence, not "to on"', async () => {
+    // The assertions above all pass on a garbled headline: every one of them
+    // is a substring check, and REQ carries no `impact`, so the custom branch
+    // of the template had NO coverage. It shipped as "…access to on work
+    // (ada@example.com)" — the template appended its own " on " to a
+    // phrase that already ended in a preposition. Asserting the whole sentence
+    // is the point; a `toContain('DISCONNECT')` here would not have caught it.
+    const { server, calls } = fakeServer('accept');
+    await new ElicitWriteConfirmer(server).confirm({
+      ...REQ,
+      impact: "DISCONNECT and revoke Roster's access to",
+    });
+    expect(calls[0]?.message).toContain(
+      "Roster is about to DISCONNECT and revoke Roster's access to work (ada@example.com).",
+    );
+  });
+
+  it('fails closed on decline, cancel, and an unrecognised action', async () => {
+    for (const action of ['decline', 'cancel', 'something-new']) {
+      const { server } = fakeServer(action);
+      const decision = await new ElicitWriteConfirmer(server).confirm(REQ);
+      expect(decision.approved, `action=${action}`).toBe(false);
+    }
+  });
+
+  it('refuses a client that cannot show a prompt', async () => {
+    const { server, calls } = fakeServer('accept', { elicitation: false });
+    const decision = await new ElicitWriteConfirmer(server).confirm(REQ);
+    expect(decision.approved).toBe(false);
+    // And does not silently ask anyway.
+    expect(calls).toHaveLength(0);
+  });
+
+  it('fails closed when elicitation throws', async () => {
+    const server = {
+      getClientCapabilities: () => ({ elicitation: {} }),
+      elicitInput: () => Promise.reject(new Error('transport gone')),
+    } as unknown as ConstructorParameters<typeof ElicitWriteConfirmer>[0];
+    expect((await new ElicitWriteConfirmer(server).confirm(REQ)).approved).toBe(false);
+  });
+
+  it('sends the message built for four lines, with a stated time limit', async () => {
+    const { server, calls, sent } = fakeServer('accept');
+    await new ElicitWriteConfirmer(server, 7).confirm(REQ);
+    expect(calls[0]?.message).toBe(confirmationMessage(REQ));
+    expect(sent[0]).toEqual({ relatedRequestId: 7, timeout: CONFIRM_TIMEOUT_MS });
+  });
+
+  it('says in plain words that nobody answered, when the prompt times out', async () => {
+    // What a person who looked away used to get back was "Confirmation could
+    // not be obtained: MCP error -32001: Request timed out".
+    const server = {
+      getClientCapabilities: () => ({ elicitation: {} }),
+      elicitInput: () =>
+        Promise.reject(new McpError(ErrorCode.RequestTimeout, 'Request timed out')),
+    } as unknown as ConstructorParameters<typeof ElicitWriteConfirmer>[0];
+    const decision = await new ElicitWriteConfirmer(server).confirm(REQ);
+    expect(decision).toEqual({
+      approved: false,
+      reason:
+        'Nobody answered the confirmation prompt within 60 seconds. ' +
+        'Ask again when you are ready to answer it.',
+    });
+  });
+
+  it('keeps the cause for any other failure', async () => {
+    const server = {
+      getClientCapabilities: () => ({ elicitation: {} }),
+      elicitInput: () => Promise.reject(new McpError(ErrorCode.ConnectionClosed, 'gone')),
+    } as unknown as ConstructorParameters<typeof ElicitWriteConfirmer>[0];
+    const decision = await new ElicitWriteConfirmer(server).confirm(REQ);
+    expect(decision.approved).toBe(false);
+    expect(decision.reason).toContain('Confirmation could not be obtained');
+  });
+});

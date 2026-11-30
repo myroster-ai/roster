@@ -1,0 +1,280 @@
+/**
+ * Server-enforced confirmation for write tools.
+ *
+ * Until now `mutates: true` was declared on every write tool and consumed by
+ * nothing: asking the model to create an issue simply created one, in whichever
+ * workspace the alias happened to point at. For a router whose entire job is
+ * choosing between accounts, "did the right thing in the wrong workspace" is the
+ * characteristic failure, so the confirmation names the ACCOUNT — alias and
+ * email — not just the tool.
+ *
+ * The gate uses MCP elicitation, which puts the prompt in front of the HUMAN via
+ * their client. That distinction matters: a two-phase token handshake would be
+ * satisfied by the model calling itself back, which is theatre. If the client
+ * cannot elicit, the write is REFUSED rather than executed — a security gate
+ * that silently degrades to "allow" is not a gate.
+ */
+
+import type { Server } from '@modelcontextprotocol/sdk/server/index.js';
+import { ErrorCode, McpError, type RequestId } from '@modelcontextprotocol/sdk/types.js';
+
+export interface WriteRequest {
+  provider: string;
+  alias: string;
+  accountEmail: string | null;
+  tool: string;
+  args: Record<string, unknown>;
+  /**
+   * What this action does to the account, when "a WRITE" undersells it.
+   *
+   * Disconnect is the case that forced this: it drops the stored credential and
+   * revokes it at the provider, which is irreversible, and a prompt describing
+   * that as a write invites the same shrug as creating an issue. Omitted for
+   * ordinary connector writes, which really are just writes.
+   *
+   * Slots in after "Roster is about to " and before the account, so it carries
+   * its OWN trailing preposition: "…revoke Roster's access to".
+   */
+  impact?: string;
+  /**
+   * Make the change. Given by the caller so that, when the client cannot show
+   * a prompt, the change can wait for approval on a page and run from there
+   * (write-approvals.ts). Never called by a confirmer that only says yes or no.
+   */
+  perform?: () => Promise<ApprovalOutcome>;
+}
+
+/** How a change made from the approval page went, as the page tells the person. */
+export interface ApprovalOutcome {
+  ok: boolean;
+  /** Shown on the page when it failed. Never contains credentials. */
+  detail: string;
+}
+
+/** Where a change goes to wait for approval on a page. See write-approvals.ts. */
+export interface ApprovalLinks {
+  offer(
+    ownerId: string,
+    request: WriteRequest & { perform: () => Promise<ApprovalOutcome> },
+  ): { url: string; expiresInMinutes: number };
+}
+
+export interface WriteDecision {
+  approved: boolean;
+  /** Shown to the model when refused. Never contains credentials. */
+  reason?: string;
+}
+
+export interface WriteConfirmer {
+  confirm(req: WriteRequest): Promise<WriteDecision>;
+}
+
+/** Human-readable account label. Email disambiguates two aliases of one person. */
+export function describeAccount(req: WriteRequest): string {
+  return req.accountEmail ? `${req.alias} (${req.accountEmail})` : req.alias;
+}
+
+/**
+ * How long a person has to answer the prompt.
+ *
+ * Stated here instead of left to the SDK's default, because the refusal that
+ * follows quotes it, and a number that changed with a dependency upgrade would
+ * turn that sentence into a lie.
+ */
+export const CONFIRM_TIMEOUT_MS = 60_000;
+
+/** Longest argument shown, name included. The middle of a longer one is cut. */
+const MAX_ARGUMENT_CHARS = 120;
+/** Of a cut argument, how much of its end is kept. */
+const KEPT_END_CHARS = 40;
+
+/**
+ * Put text on one line: line breaks and control characters become a space.
+ *
+ * Everything shown in the prompt passes through here. An argument value is
+ * whatever the model sent, and so are an argument's name and the tool name
+ * given to `roster_call`; without this, any of them could add lines of its own
+ * to the prompt or push the real ones out of view.
+ */
+function oneLine(text: string): string {
+  return text.replace(/[\s\u0000-\u001f\u007f-\u009f]+/g, ' ').trim();
+}
+
+function showArgument(name: string, value: unknown): string {
+  const text = oneLine(
+    `${name}: ${typeof value === 'string' ? value : (JSON.stringify(value) ?? String(value))}`,
+  );
+  if (text.length <= MAX_ARGUMENT_CHARS) return text;
+  // Cut in the middle: the end of a path names the thing acted on
+  // (`…/workers/scripts/prod`), and a body's closing part is as telling as its
+  // opening.
+  const head = MAX_ARGUMENT_CHARS - KEPT_END_CHARS - 1;
+  return `${text.slice(0, head)}…${text.slice(-KEPT_END_CHARS)}`;
+}
+
+/**
+ * The tool and its arguments, as at most two lines.
+ *
+ * Argument VALUES are included because "create an issue" is not enough to decide
+ * on: the title and team are the decision. They share one line, shortest first,
+ * so that an id or a team is read before a long body and is not cut off by it.
+ * The line starts with how many there are, so a row the terminal cuts short
+ * still says that something follows.
+ */
+export function summariseWrite(req: WriteRequest): string {
+  const shown = Object.entries(req.args)
+    .filter(([k]) => k !== 'account')
+    .map(([k, v]) => showArgument(k, v))
+    .sort((a, b) => a.length - b.length);
+  return [
+    `Tool: ${oneLine(req.tool)}`,
+    ...(shown.length ? [`Arguments (${shown.length}): ${shown.join(' · ')}`] : []),
+  ].join('\n');
+}
+
+/**
+ * The whole prompt: which account, which tool, which arguments, and a question.
+ *
+ * Four lines at most, and that is a measured limit, not a matter of taste.
+ * Claude Code gives a prompt about four rows: a longer message is shown as its
+ * first three lines and "+N more lines". The earlier layout ran to nine, so the
+ * arguments this gate exists to show were never on screen. Each line is also
+ * cut at the width of the terminal, which is why the account comes first.
+ */
+export function confirmationMessage(req: WriteRequest): string {
+  return [
+    // The preposition belongs to the phrase, not to the template: an impact
+    // reads "…revoke Roster's access TO business", a plain write reads
+    // "perform a WRITE ON business". Appending a fixed " on " here instead
+    // produced "…access to on business (work@example.com)".
+    oneLine(`Roster is about to ${req.impact ?? 'perform a WRITE on'} ${describeAccount(req)}.`),
+    summariseWrite(req),
+    'Approve?',
+  ].join('\n');
+}
+
+/**
+ * Confirmer that asks the human through the MCP client.
+ *
+ * `toolCallId` is the id of the tool call being confirmed, and the prompt is
+ * sent as part of the response to that call. Without it the transport sends
+ * the prompt on the client's listening stream instead, and drops it without an
+ * error when that stream is not open: a client opens it in the background and
+ * may not have finished, or may never open one. Nobody is asked, and the write
+ * waits for an answer until the request times out.
+ *
+ * The response to a tool call is the one stream that is certain to be open
+ * while the call is being handled, so both callers in server.ts pass the id.
+ */
+export class ElicitWriteConfirmer implements WriteConfirmer {
+  constructor(
+    private readonly server: Server,
+    private readonly toolCallId?: RequestId,
+    /**
+     * Approval pages, when this Roster has them (sign-in on). Used only when
+     * the client cannot show a prompt; the owner is the session's, never the
+     * model's.
+     */
+    private readonly links?: { approvals: ApprovalLinks; ownerId: string },
+  ) {}
+
+  private clientCanElicit(): boolean {
+    const caps = this.server.getClientCapabilities();
+    return caps?.elicitation !== undefined;
+  }
+
+  async confirm(req: WriteRequest): Promise<WriteDecision> {
+    if (!this.clientCanElicit()) {
+      // Still not performed now. The change waits for the person to approve it
+      // on a page that asks for their token, which the model does not have.
+      if (this.links && req.perform) {
+        const { url, expiresInMinutes } = this.links.approvals.offer(this.links.ownerId, {
+          ...req,
+          perform: req.perform,
+        });
+        return {
+          approved: false,
+          reason:
+            `This client cannot show Roster's confirmation prompt, so the person approves ` +
+            `this change on a page instead. Give them this link: ${url} . It names the ` +
+            `account and everything that will be sent. The change is made when they approve ` +
+            `it there, not now, and they may decline. The link works once, for ` +
+            `${expiresInMinutes} minutes. Do not open it yourself.`,
+        };
+      }
+      // Fail CLOSED. Executing unconfirmed would restore exactly the behaviour
+      // this gate exists to remove, and doing so silently would be worse than
+      // refusing: the user would never learn the gate was inert.
+      return {
+        approved: false,
+        reason:
+          `This client cannot show a confirmation prompt (no MCP elicitation support), ` +
+          `so Roster will not perform writes through it. Read-only tools still work.`,
+      };
+    }
+
+    let result;
+    try {
+      result = await this.server.elicitInput(
+        {
+          message: confirmationMessage(req),
+          // No fields requested, deliberately. This asked for a REQUIRED boolean
+          // `approve` IN ADDITION to the accept/decline action, on the reasoning
+          // that two confirmations are safer than one. Against a real client they
+          // are not: Claude Code renders a boolean as a checkbox, `required`
+          // blocks acceptance until it is toggled, and pressing Accept therefore
+          // did nothing but report "This field is required". The headline safety
+          // feature looked broken, which is the way a safety feature most easily
+          // ends up disabled.
+          //
+          // It bought no safety either. Someone who presses Accept has approved;
+          // MCP's `action` is precisely that yes/no channel, and everything other
+          // than "accept" is still refused below. What has to be right is that
+          // the MESSAGE names the account, the tool and the arguments — and it
+          // does, which is what the user actually reads.
+          requestedSchema: { type: 'object', properties: {} },
+        },
+        { relatedRequestId: this.toolCallId, timeout: CONFIRM_TIMEOUT_MS },
+      );
+    } catch (err) {
+      // A transport failure, timeout, or a client that advertised elicitation
+      // but cannot honour it must not become an approval.
+      if (err instanceof McpError && err.code === ErrorCode.RequestTimeout) {
+        // The commonest way to get here is a person who was looking elsewhere.
+        // "MCP error -32001" tells them nothing; how long they had, and that
+        // asking again is all it takes, does.
+        return {
+          approved: false,
+          reason:
+            `Nobody answered the confirmation prompt within ${CONFIRM_TIMEOUT_MS / 1000} seconds. ` +
+            `Ask again when you are ready to answer it.`,
+        };
+      }
+      const message = err instanceof Error ? err.message : String(err);
+      return { approved: false, reason: `Confirmation could not be obtained: ${message}` };
+    }
+
+    if (result.action !== 'accept') {
+      return {
+        approved: false,
+        reason: result.action === 'decline' ? 'The user declined this write.' : 'Cancelled.',
+      };
+    }
+    // Reaching here means action === 'accept', which IS the approval. The
+    // fail-closed property is unchanged and lives in the check above: decline,
+    // cancel, an unrecognised action, a transport error, a timeout, or a client
+    // without elicitation all refuse. The only path to true is a human pressing
+    // Accept on a prompt that named the account and the arguments.
+    return { approved: true };
+  }
+}
+
+/** Used when nothing wired a confirmer: refuse rather than assume. */
+export class DenyWriteConfirmer implements WriteConfirmer {
+  async confirm(): Promise<WriteDecision> {
+    return {
+      approved: false,
+      reason: 'No confirmation channel is configured, so writes are refused.',
+    };
+  }
+}

@@ -1,0 +1,44 @@
+# Developer Certificate of Origin.
+#
+# Every commit in a pull request has to be signed off by the person who made it
+# (`git commit -s`). That one line is the contributor's statement that they may
+# submit the change under this project's licence; it is what this project asks
+# for instead of a contributor licence agreement. CONTRIBUTING.md has the detail.
+#
+# Checked here by a script in this repository rather than by an app installed on
+# the organisation: nothing outside the repository is given access to it, and
+# the same script runs on a contributor's machine.
+name: DCO
+
+on:
+  pull_request:
+
+# `pull_request`, not `pull_request_target`: a pull request from a fork runs
+# this with a read-only token and no secrets, which is all it needs.
+permissions:
+  contents: read
+
+jobs:
+  sign-off:
+    name: Sign-off
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    # Dependabot signs off as GitHub's bot under a different address from the
+    # one it commits with. Matched on the account that opened the pull request,
+    # which a contributor cannot set, not on a commit's author name, which
+    # anyone can.
+    if: github.event.pull_request.user.login != 'dependabot[bot]'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The whole history: the check walks every commit between the two ends.
+          fetch-depth: 0
+          persist-credentials: false
+
+      # The two ends are passed through the environment, never written into the
+      # command line, so nothing a pull request controls is read as shell.
+      - name: Every commit is signed off
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: scripts/check-dco.sh "$BASE" "$HEAD"

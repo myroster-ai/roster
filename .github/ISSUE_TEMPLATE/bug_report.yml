@@ -1,0 +1,83 @@
+name: Bug report
+description: Something in Roster does not work the way it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting this.
+
+        **Is it a security problem?** Then please do not file it here. Use
+        [private reporting](https://github.com/myroster-ai/roster/security/advisories/new) instead.
+
+        **Before you paste anything:** read it first and remove tokens, passwords,
+        keys, connection strings and other people's email addresses. This issue
+        is public.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what you saw instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: The shortest sequence that shows the problem on a fresh install, if you can find one.
+      placeholder: |
+        1. Start Roster with ...
+        2. Connect a ... account
+        3. Ask for ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Roster version
+      description: The output of `docker run --rm ghcr.io/myroster-ai/roster version`, the image tag, or the commit if you run from source.
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How do you run it?
+      options:
+        - Docker Compose (the compose.yaml from this repository)
+        - The container image, another way (Kubernetes, plain docker run, ...)
+        - From source
+    validations:
+      required: true
+  - type: dropdown
+    id: connector
+    attributes:
+      label: Which connector is involved?
+      multiple: true
+      options:
+        - None, or not sure
+        - Linear
+        - Cloudflare
+        - Slack
+        - Gmail
+  - type: input
+    id: client
+    attributes:
+      label: MCP client
+      description: The app you connect to Roster from, and its version.
+      placeholder: Claude Code 2.x, Claude Desktop, Cursor, ...
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant log output
+      description: From `docker compose logs roster`. Roster removes secrets from its own logs, but please read it over before pasting.
+      render: text
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you submit
+      options:
+        - label: I searched the existing issues and this is not a duplicate.
+          required: true
+        - label: Nothing I pasted above contains a token, password, key or connection string.
+          required: true

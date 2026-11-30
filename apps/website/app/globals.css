@@ -1,0 +1,189 @@
+@import 'tailwindcss';
+
+/*
+ * The four brand tokens from assets/brand/README.md, verbatim. `active` is
+ * deliberately NOT a general accent: the brand rule is that it means "this one
+ * is in play", so on this site it appears only where an account is in play
+ * (the lineup card in the hero, the account named in the approval prompt) and
+ * in the mark's lit counter. All say the same thing. Spending it on buttons,
+ * links or hover states would empty it out, so the primary button is ink.
+ */
+@theme {
+  --color-ink: #0e1013;
+  --color-paper: #fbfaf8;
+  --color-active: #ff4a1c;
+  --color-bench: #8a9099;
+
+  /* Surfaces are derived from ink at low alpha rather than being new hex
+     values. Secondary TEXT uses ink at 65% (`text-ink/65`), not bench: bench on
+     paper is about 3:1, under the 4.5:1 that body text needs. Bench stays for
+     what the brand gives it, inactive states. */
+  --color-surface: rgb(14 16 19 / 0.035);
+  --color-hairline: rgb(14 16 19 / 0.12);
+
+  --font-display: var(--font-archivo), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains-mono), ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    background-color: var(--color-paper);
+    color-scheme: light;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Archivo ExtraBold at -3% tracking is the wordmark spec, and headings are
+     drawn from the same well — set once here so no heading can drift. */
+  h1,
+  h2,
+  h3 {
+    font-family: var(--font-display);
+    font-weight: 800;
+    letter-spacing: -0.03em;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-ink);
+    outline-offset: 2px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+  }
+}
+
+@layer components {
+  /* Archivo's condensed width, for the big headings: a team sheet's lettering,
+     from the brand's own typeface rather than a new one. */
+  .display-condensed {
+    font-stretch: 70%;
+    text-transform: uppercase;
+    letter-spacing: -0.01em;
+    line-height: 0.92;
+  }
+
+  /* A faint ruled grid behind the hero, like the paper a lineup is written on. */
+  .ruled {
+    background-image:
+      linear-gradient(to right, var(--color-hairline) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--color-hairline) 1px, transparent 1px);
+    background-size: 48px 48px;
+    mask-image: radial-gradient(ellipse 80% 70% at 70% 40%, black 20%, transparent 75%);
+  }
+}
+
+/*
+ * THE LINEUP CARD (components/lineup.tsx).
+ *
+ * Three requests take turns, four seconds each. During each one, one account is
+ * in play and the rest are on the bench. Every row is readable the whole time:
+ * only the highlight moves, so nobody waits for text to appear.
+ *
+ * `--live` runs from 0 (bench) to 1 (in play) and every colour in a row is
+ * mixed from it, so one animated number drives the whole row. It has to be a
+ * registered property, or the browser could not tween it.
+ *
+ * The markup's own state is the first request, fully drawn. The animation is
+ * added only for people who have not asked for less motion, so with reduced
+ * motion the card simply shows that first request, still.
+ */
+@property --live {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
+
+.lineup-row {
+  --live: 0;
+  position: relative;
+  color: color-mix(in srgb, var(--color-ink) calc(45% + var(--live) * 55%), transparent);
+  background-color: color-mix(in srgb, var(--color-active) calc(var(--live) * 7%), transparent);
+}
+.lineup-row[data-first] {
+  --live: 1;
+}
+.lineup-row::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  background: var(--color-active);
+  transform: scaleY(var(--live));
+}
+.lineup-status {
+  border-color: color-mix(
+    in srgb,
+    var(--color-active) calc(var(--live) * 100%),
+    var(--color-hairline)
+  );
+  background-color: color-mix(in srgb, var(--color-active) calc(var(--live) * 100%), transparent);
+  color: color-mix(in srgb, var(--color-paper) calc(var(--live) * 100%), var(--color-bench));
+}
+.lineup-status .in-play,
+.lineup-status .bench {
+  grid-area: 1 / 1;
+}
+.lineup-status .in-play {
+  opacity: var(--live);
+}
+.lineup-status .bench {
+  opacity: calc(1 - var(--live));
+}
+
+.lineup-scene {
+  grid-area: 1 / 1;
+  opacity: 0;
+}
+.lineup-scene[data-first] {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .lineup-row[data-scene] {
+    animation: lineup-live 12s infinite;
+    animation-delay: var(--delay);
+  }
+  .lineup-scene {
+    animation: lineup-scene 12s infinite;
+    animation-delay: var(--delay);
+  }
+}
+
+@keyframes lineup-live {
+  0%,
+  28% {
+    --live: 1;
+  }
+  33%,
+  95% {
+    --live: 0;
+  }
+  100% {
+    --live: 1;
+  }
+}
+
+@keyframes lineup-scene {
+  0%,
+  29% {
+    opacity: 1;
+    transform: none;
+  }
+  32%,
+  97% {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  100% {
+    opacity: 1;
+    transform: none;
+  }
+}

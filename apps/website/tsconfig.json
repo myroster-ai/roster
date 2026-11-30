@@ -1,0 +1,21 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // The base config targets a Node server tree: `lib: ["ES2022"]`, no JSX, and
+    // `types: ["node"]` only. A browser bundle needs all three widened, so these
+    // are overrides rather than additions.
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "types": ["node", "react", "react-dom"],
+    "jsx": "preserve",
+    "allowJs": true,
+    "incremental": true,
+    // Next injects its own language-service plugin; without this entry `next
+    // build` rewrites tsconfig.json on every run and the diff never settles.
+    "plugins": [{ "name": "next" }],
+    "paths": {
+      "@/*": ["./*"]
+    }
+  },
+  "include": ["next-env.d.ts", "**/*.ts", "**/*.tsx", ".next/types/**/*.ts"],
+  "exclude": ["node_modules"]
+}

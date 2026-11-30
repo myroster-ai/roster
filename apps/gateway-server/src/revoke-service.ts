@@ -1,0 +1,186 @@
+/**
+ * Disconnect, for real.
+ *
+ * `roster_disconnect_account` used to delete Roster's copy of a token and say
+ * so in its own result: "not yet revoked at the provider — revoke it there too
+ * if that matters." Deleting our copy is housekeeping. The credential kept
+ * working at the provider, so anyone holding the ciphertext and the master key
+ * still had access to the account the user believed they had disconnected.
+ *
+ * This revokes at the provider first, then VERIFIES by trying to use the token,
+ * and only reports success when the provider both acknowledged the revocation
+ * and the token subsequently stopped working. A status code alone is a claim;
+ * the follow-up call is evidence.
+ */
+
+import {
+  revokeToken,
+  type ConnectorRegistry,
+  type RevocationTarget,
+  type RevokeAttempt,
+  type UpstreamCaller,
+  isIdTokenIdentity,
+} from '@roster/connector-sdk';
+
+/**
+ * Where to revoke this provider's tokens, and as which client.
+ *
+ * Supplied by the connect flow, which already performs OAuth discovery and
+ * holds the dynamic client registration. Returns null when the provider
+ * publishes no `revocation_endpoint`.
+ */
+export type RevocationTargetResolver = (providerId: string) => Promise<RevocationTarget | null>;
+
+export interface RevocationReport {
+  /** False when the connector declares no revocation endpoint. */
+  supported: boolean;
+  /** True only when the provider acknowledged AND the token then stopped working. */
+  revoked: boolean;
+  /**
+   * Result of using the token after revoking: false = confirmed dead (what we
+   * want), true = STILL LIVE, null = not checked.
+   */
+  stillUsable: boolean | null;
+  /** Safe to show a user. Never contains a token or a raw provider body. */
+  detail: string;
+}
+
+export class RevokeService {
+  constructor(
+    private readonly registry: ConnectorRegistry,
+    private readonly upstream: UpstreamCaller,
+    private readonly fetchImpl: typeof fetch = fetch,
+    private readonly resolveTarget?: RevocationTargetResolver,
+  ) {}
+
+  /**
+   * Discovery first, connector-declared URL only as a fallback.
+   *
+   * The authorization server that ISSUED a token is the only one that can
+   * revoke it, and reaching a provider through its MCP server often means a
+   * different issuer than the provider's headline OAuth app. Preferring a
+   * hardcoded URL over the server's own metadata is what made the first
+   * implementation post to a server that had never seen the token.
+   */
+  private async targetFor(provider: string): Promise<RevocationTarget | null> {
+    const discovered = await this.resolveTarget?.(provider).catch(() => null);
+    if (discovered) return discovered;
+    const def = this.registry.get(provider);
+    return def.revoke ? { url: def.revoke.url, extraFields: def.revoke.extraFields } : null;
+  }
+
+  async revoke(
+    provider: string,
+    tokens: { accessToken: string | null; refreshToken: string | null },
+  ): Promise<RevocationReport> {
+    const def = this.registry.get(provider);
+    const target = await this.targetFor(provider);
+    if (!target) {
+      return {
+        supported: false,
+        revoked: false,
+        stillUsable: null,
+        detail:
+          `No revocation endpoint is available for ${def.displayName}, so Roster ` +
+          `cannot revoke this token. Revoke it in ${def.displayName} directly.`,
+      };
+    }
+    if (!tokens.accessToken && !tokens.refreshToken) {
+      return {
+        supported: true,
+        revoked: false,
+        stillUsable: null,
+        detail: 'No stored token to revoke (already cleared).',
+      };
+    }
+
+    const attempts: RevokeAttempt[] = [];
+    // Refresh token first: under RFC 7009 revoking it SHOULD invalidate the
+    // access tokens issued from it, so doing it the other way round can leave
+    // the grant alive.
+    if (tokens.refreshToken) {
+      attempts.push(
+        await revokeToken(target, tokens.refreshToken, 'refresh_token', this.fetchImpl),
+      );
+    }
+    if (tokens.accessToken) {
+      attempts.push(await revokeToken(target, tokens.accessToken, 'access_token', this.fetchImpl));
+    }
+
+    const acknowledged = attempts.every((a) => a.ok);
+    const stillUsable = tokens.accessToken
+      ? await this.isStillUsable(provider, tokens.accessToken)
+      : null;
+
+    return {
+      supported: true,
+      revoked: acknowledged && stillUsable !== true,
+      stillUsable,
+      detail: this.describe(attempts, acknowledged, stillUsable),
+    };
+  }
+
+  /**
+   * Try to use the token after revoking it.
+   *
+   * Any failure means the token is dead, which is the outcome we want — so this
+   * returns false on error, and true ONLY when the call genuinely succeeded.
+   * The identity call is the cheapest read a connector declares; a connector
+   * without one simply goes unverified rather than blocking the disconnect.
+   *
+   * A connector that identifies accounts from an ID TOKEN has no such call to
+   * make — Google's Gmail MCP exposes no "who am I" tool at all — so it also
+   * goes unverified. Returning null says "not checked", which the caller reports
+   * as such; claiming a revocation we did not confirm is the one outcome worth
+   * avoiding here, since `revoke.ts` documents a provider answering 200 while
+   * leaving the token live.
+   */
+  private async isStillUsable(provider: string, accessToken: string): Promise<boolean | null> {
+    const def = this.registry.get(provider);
+    if (!def.identity || isIdTokenIdentity(def.identity)) return null;
+    try {
+      const res = await this.upstream.call({
+        connectorId: def.id,
+        tool: def.identity.tool,
+        args: def.identity.args ?? {},
+        upstream: def.upstream,
+        accessToken,
+      });
+      return res.isError !== true;
+    } catch {
+      return false;
+    }
+  }
+
+  private describe(
+    attempts: RevokeAttempt[],
+    acknowledged: boolean,
+    stillUsable: boolean | null,
+  ): string {
+    if (stillUsable === true) {
+      // Include the status codes. The first live run of this branch reported
+      // only "still works", which is the alarm without the diagnosis — and the
+      // status is the one fact that distinguishes "we sent a bad request" from
+      // "the provider accepted it and did nothing".
+      const statuses = attempts.map((a) => `${a.tokenType}: HTTP ${a.status ?? 'no response'}`);
+      return (
+        `WARNING: the token STILL WORKS at the provider after the revocation call ` +
+        `(${statuses.join(', ')}). Roster has deleted its copy, so revoke it in the ` +
+        `provider's settings directly.`
+      );
+    }
+    if (acknowledged) {
+      return stillUsable === false
+        ? 'Revoked at the provider and confirmed no longer usable.'
+        : 'Revoked at the provider (not independently verified).';
+    }
+    const why = attempts
+      .filter((a) => !a.ok)
+      .map((a) => `${a.tokenType}: ${a.detail}`)
+      .join(' ');
+    return (
+      `Roster deleted its copy, but the provider did not confirm revocation. ${why} ` +
+      `If this token was a personal API key rather than an OAuth token, revoke it in the provider's settings.`
+    );
+  }
+}

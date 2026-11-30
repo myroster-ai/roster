@@ -1,0 +1,32 @@
+packages:
+  - 'packages/*'
+  - 'packages/connectors/*'
+  - 'apps/*'
+
+# Supply-chain settings. Written down rather than relied on as habit, so the
+# answer to "how do you keep a compromised package out?" is a file.
+#
+# All three act when pnpm RESOLVES — a local `pnpm install` that changes the
+# lockfile, or a Dependabot PR. A `--frozen-lockfile` install in CI resolves
+# nothing, so none of them fire there; reviewing the lockfile diff is the
+# CI-side control, and Dependabot's `cooldown` is set to the same seven days so
+# what it proposes is also what pnpm will agree to install.
+#
+# A version must be seven days old (in minutes) before pnpm will resolve to it,
+# transitive dependencies included — long enough to outlive the window in which
+# a hijacked release is usually noticed and pulled. A fix that genuinely cannot
+# wait goes in `minimumReleaseAgeExclude`, with a reason.
+minimumReleaseAge: 10080
+# Fail the install if a package's trust signals dropped since its previous
+# release — provenance gone, publisher changed — rather than accept the downgrade.
+trustPolicy: no-downgrade
+# Transitive dependencies come from the registry only. A git URL or a bare
+# tarball link deep in the tree has no provenance and no publish date to check.
+blockExoticSubdeps: true
+# No dependency runs an install script. Two ask to: esbuild checks the binary it
+# already ships as an optional dependency, and protobufjs only prints a notice.
+# Everything builds and passes without either, so both are declined here, in
+# the open, instead of being skipped with a warning on every install.
+allowBuilds:
+  esbuild: false
+  protobufjs: false

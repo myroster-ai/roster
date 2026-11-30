@@ -1,0 +1,84 @@
+# Static analysis.
+#
+# Exists for two reasons. The first is the obvious one: catch a class of bug the
+# type checker cannot. The second is that "is the code statically analysed
+# before release?" deserves an answer anyone can check, in a fork as well as
+# here.
+#
+# Semgrep runs entirely inside the job: it fails the check on a finding and
+# attaches the SARIF as a build artifact, so it needs no repository feature to
+# be switched on and behaves the same in a fork. GitHub's own code scanning
+# (CodeQL) is meant to run on the main repository as well, once switched on in
+# its settings; the two overlap on purpose.
+#
+# Explicit rulesets rather than `--config auto`. `auto` sends project metadata to
+# Semgrep's service to choose rules; naming them keeps the scan self-contained,
+# and makes a change in coverage a diff in this file rather than a change in
+# somebody else's service.
+name: Semgrep
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    # Weekly, because a ruleset update can surface a finding in code nobody has
+    # touched. Monday morning, before the week's work lands on top of it.
+    - cron: '0 6 * * 1'
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    name: Scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    container:
+      # Pinned to a digest for the same reason the actions below are pinned to
+      # commits: a Docker Hub tag can be repointed. The version tag is kept so
+      # the pin stays readable; bump both together when Semgrep releases. This
+      # is the version the first scan was validated with locally.
+      image: semgrep/semgrep:1.174.0@sha256:f1f7b71861c7b28b6e0f661225a2c4f58a484f5d0f182465c6d6b3b22f972ade
+
+    steps:
+      # Pinned to commits, not tags. A tag can be repointed by whoever holds the
+      # action's repository; a commit cannot. Dependabot reads the trailing
+      # version comment and moves both together.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # `--error` is what makes this a gate rather than a report: any finding
+      # fails the job. Triage a false positive with a `// nosemgrep: <rule-id>`
+      # comment on the line, with a reason, so the exception is reviewable.
+      #
+      # One rule is excluded wholesale. `raw-html-format` flags any request
+      # value interpolated into an HTML string, and does not recognise this
+      # repository's `escapeHtml()` as a sanitiser — so it fired on both sites in
+      # connect-routes.ts, each of which escapes every interpolation. Inline
+      # suppression is impossible there: the match starts inside a multi-line
+      # template literal, where a comment would become page content. Reviewed
+      # 2026-08-25; re-examine if a page is ever built without `escapeHtml`.
+      - name: Scan
+        run: |
+          semgrep scan \
+            --config p/typescript \
+            --config p/nodejs \
+            --config p/react \
+            --config p/owasp-top-ten \
+            --config p/github-actions \
+            --exclude coverage \
+            --exclude-rule javascript.express.security.injection.raw-html-format.raw-html-format \
+            --metrics=off \
+            --error \
+            --sarif-output=semgrep.sarif
+
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: semgrep-${{ github.sha }}
+          path: semgrep.sarif
+          retention-days: 90

@@ -1,0 +1,74 @@
+# Dependency updates.
+#
+# Third-party dependencies have to be watched and patched, and the proof that
+# they are is a configured updater with a visible PR history. "We run pnpm
+# install sometimes" is not that.
+#
+# Grouped deliberately. Ungrouped, a pnpm workspace this size produces a steady
+# drip of single-package PRs, which get ignored, which is worse than not having
+# the updater at all — the security value is in the ones that get merged.
+version: 2
+
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    # A version has to be seven days old before Dependabot proposes it — long
+    # enough to outlive the window in which a hijacked release is usually
+    # noticed and pulled. Version updates only: GitHub documents that security
+    # updates are not subject to cooldown, so a CVE fix still arrives at once.
+    # Matches `minimumReleaseAge` in pnpm-workspace.yaml, so what Dependabot
+    # proposes is also what pnpm will agree to install.
+    cooldown:
+      default-days: 7
+    # Security fixes are exempt from grouping by Dependabot and arrive on their
+    # own regardless, which is the behaviour we want: a CVE should not wait for
+    # Monday behind a batch of patch bumps.
+    groups:
+      dev-dependencies:
+        dependency-type: development
+        update-types: [minor, patch]
+      production-minor-patch:
+        dependency-type: production
+        update-types: [minor, patch]
+    # The Node type definitions follow the oldest Node that Roster supports
+    # (`engines` in package.json, and the image), not the newest release. With
+    # newer types, code that uses an API Node 22 does not have still compiles,
+    # and then fails where it runs. They move with the image, as one decision;
+    # minor and patch releases of the current major still arrive.
+    ignore:
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
+    commit-message:
+      prefix: 'chore(deps)'
+      prefix-development: 'chore(deps-dev)'
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    commit-message:
+      prefix: 'chore(ci)'
+
+  # Base images in the Dockerfile, which are pinned by digest. Without this the
+  # pins would simply go stale, and a pinned-but-unpatched base image is worse
+  # than a floating one.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    # A new major version of Node is a decision, not an update. It changes the
+    # runtime the image ships, and Node 25 and later no longer include Corepack,
+    # which the build stage uses to install pnpm, so the proposed change does
+    # not build as it stands. New digests of the current major still arrive.
+    ignore:
+      - dependency-name: node
+        update-types: ['version-update:semver-major']
+    commit-message:
+      prefix: 'chore(docker)'

@@ -1,0 +1,208 @@
+/**
+ * Linear connector: the one Roster proves the whole pattern on. Linear's
+ * official REMOTE MCP accepts an injected `Authorization: Bearer <token>`
+ * directly, so this is a pure HTTP upstream with no per-account subprocess
+ * (cheap at scale).
+ *
+ * We expose a CURATED subset of Linear's tools (never the whole surface) with
+ * Roster-facing `linear_*` names mapped to the upstream tool names. The `account`
+ * alias param is injected by the gateway router, so it is absent from these
+ * input schemas.
+ *
+ * Bearer injection VERIFIED against the live upstream (2026-08-02, 62 tools):
+ * `initialize` + `tools/list` succeed with a token we supply, confirming the
+ * pure-HTTP-proxy pattern. Re-check with `scripts/verify-linear-upstream.mjs`.
+ *
+ * Note Linear's write tools are UPSERTS (`save_*`, not `create_*`): omitting
+ * `id` creates, supplying it updates. We expose the create path only, so `id`
+ * is deliberately absent from these schemas.
+ *
+ * Token longevity: ROTATING, 24-hour access tokens. See the field below — this
+ * was modelled as `non_expiring` on a guess, and the guess cost every connected
+ * account roughly a day after it was connected.
+ */
+
+import { defineConnector } from '@roster/connector-sdk';
+
+const teamProp = { team: { type: 'string', description: 'Team key or id.' } };
+
+export const linearConnector = defineConnector({
+  id: 'linear',
+  displayName: 'Linear',
+  authProviderId: 'linear',
+  upstream: { kind: 'http', url: 'https://mcp.linear.app/mcp' },
+  /**
+   * No static `revoke` URL on purpose — revocation comes from DISCOVERY.
+   *
+   * Linear's public docs give `https://api.linear.app/oauth/revoke`, and that
+   * was the first implementation. It never worked: tokens Roster holds are
+   * issued by `https://mcp.linear.app`, a different authorization server, which
+   * advertises `revocation_endpoint: https://mcp.linear.app/token`. The
+   * documented endpoint answered 401 to a token it had never issued, and on one
+   * run answered 200 while leaving the token fully usable.
+   *
+   * Verified live 2026-08-04: the discovered endpoint plus `client_id` revokes;
+   * the token is 401 at the resource immediately afterwards.
+   *
+   * Note this covers OAuth tokens. A personal `lin_api_` key is user-managed and
+   * no endpoint here will revoke it — disconnect says so rather than implying a
+   * revocation that never happened.
+   */
+  /**
+   * ROTATING, not `non_expiring` — corrected after a live account died
+   * overnight.
+   *
+   * What the previous value cost: a test account was connected 2026-08-03T06:54Z
+   * with `token_expires_at` 2026-08-04T06:49Z — a 23.92-hour grant, recorded
+   * correctly in the database and read by nobody. The account sat at status
+   * `active` while being completely unusable, and Roster held a valid refresh
+   * token it had never once spent.
+   *
+   * Confirmed two ways rather than one, because the first was nearly a repeat of
+   * the original mistake:
+   *  - Linear's public OAuth docs state 24 hours (`expires_in: 86399`) and that
+   *    each refresh returns a NEW refresh token, i.e. rotation.
+   *  - `https://mcp.linear.app/.well-known/oauth-authorization-server` — the
+   *    server that actually issued these tokens — advertises `refresh_token` in
+   *    `grant_types_supported`. This is the one that matters: the documented
+   *    `api.linear.app/oauth/token` is a DIFFERENT authorization server, and
+   *    posting a refresh there would have failed exactly as revocation did.
+   *
+   * Rotation is why the single-flight lease is mandatory rather than advisory:
+   * two concurrent refreshes each spend the same refresh token, and the second
+   * rotation invalidates the first — bricking an account that was merely busy.
+   *
+   * Note this field is declarative. Nothing keys behaviour off it today; the
+   * refresher works from `next_refresh_due_at`, which ConnectService derives
+   * from the expiry the provider actually returned. That is deliberate after
+   * this bug: a connector mis-declaring its own longevity must not be able to
+   * strand an account again.
+   */
+  tokenLongevity: 'rotating',
+  /**
+   * Linear issues TWO unrelated token formats, and assuming one caused a real
+   * miss: an earlier version declared only `lin_(api|oauth)_…`, which matched
+   * personal keys and **nothing at all** of a real OAuth token.
+   *
+   * Shapes below were read off live credentials (decrypted from storage,
+   * inspected by character class only — never logged):
+   *
+   *   personal API key : `lin_api_` + alphanumerics
+   *   OAuth access     : 86 chars, `<hex-uuid>:<segment>:<segment>`
+   *   OAuth refresh    : same, with `_` also appearing in the tail
+   *
+   * The tail class MUST include `:` — the token carries a second colon (around
+   * offset 53), and a tail class without it stops after ~16 characters, misses
+   * the `{20,}` minimum, and matches nothing at all. That is not hypothetical:
+   * it is why the previous pattern here matched 0/86 characters of a real
+   * token while its (invented) canary passed.
+   *
+   * The tail minimum is {40,}, not {20,}. The real tail is 49 characters, while
+   * a {20,} floor also swallowed ordinary text like
+   * `<uuid>:workspace-prod-us-east-1` — redacting account ids out of logs for no
+   * benefit. 40 keeps margin in both directions; both live samples still match
+   * in full.
+   *
+   * `-` sits FIRST in each class so it is unambiguously a literal. It was last,
+   * which is also valid, but one inserted character away from silently becoming
+   * a range — and the whole correctness of this connector rests on that class.
+   *
+   * Derived from two live samples, not documentation; if Linear changes shape,
+   * the conformance canaries are where to update it.
+   */
+  secretPatterns: [
+    { name: 'linear-api-key', re: /\blin_api_[A-Za-z0-9]{20,}/g },
+    {
+      name: 'linear-oauth',
+      re: /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:[-A-Za-z0-9_:]{40,}/g,
+    },
+  ],
+  identity: {
+    // `query: "me"` is required — get_user rejects an empty argument object.
+    tool: 'get_user',
+    args: { query: 'me' },
+    extract: (result: unknown) => {
+      const u = result as { id?: unknown; email?: unknown; name?: unknown };
+      if (typeof u?.id !== 'string' || u.id.length === 0) {
+        throw new Error('Linear get_user returned no user id');
+      }
+      return {
+        // Linear user records are PER ORGANISATION: the same person in two orgs
+        // has two ids but ONE email. Keying on email would merge two genuinely
+        // separate accounts and reject the second as a duplicate. Verified live
+        // against two accounts sharing one email address.
+        providerAccountId: u.id,
+        accountEmail: typeof u.email === 'string' ? u.email : null,
+        label: typeof u.name === 'string' ? u.name : undefined,
+      };
+    },
+  },
+  tools: [
+    {
+      name: 'linear_list_issues',
+      upstreamName: 'list_issues',
+      description: 'List issues, optionally filtered by team, assignee, or state.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          ...teamProp,
+          assignee: { type: 'string', description: 'Assignee name, email, or "me".' },
+          state: { type: 'string', description: 'Workflow state name (e.g. "Backlog").' },
+          limit: { type: 'number', description: 'Max issues to return.' },
+        },
+      },
+    },
+    {
+      name: 'linear_get_issue',
+      upstreamName: 'get_issue',
+      description: 'Get one issue by its identifier (e.g. "ENG-123").',
+      inputSchema: {
+        type: 'object',
+        properties: { id: { type: 'string', description: 'Issue identifier or id.' } },
+        required: ['id'],
+      },
+    },
+    {
+      name: 'linear_list_teams',
+      upstreamName: 'list_teams',
+      description: 'List the teams the account can access.',
+      inputSchema: { type: 'object', properties: {} },
+    },
+    {
+      name: 'linear_list_projects',
+      upstreamName: 'list_projects',
+      description: 'List projects, optionally scoped to a team.',
+      inputSchema: { type: 'object', properties: { ...teamProp } },
+    },
+    {
+      name: 'linear_create_issue',
+      upstreamName: 'save_issue',
+      description: 'Create an issue in a team.',
+      mutates: true,
+      inputSchema: {
+        type: 'object',
+        properties: {
+          ...teamProp,
+          title: { type: 'string', description: 'Issue title.' },
+          description: { type: 'string', description: 'Markdown body.' },
+          priority: { type: 'number', description: '0=None,1=Urgent,2=High,3=Medium,4=Low.' },
+        },
+        required: ['team', 'title'],
+      },
+    },
+    {
+      name: 'linear_create_comment',
+      upstreamName: 'save_comment',
+      description: 'Add a comment to an issue.',
+      mutates: true,
+      inputSchema: {
+        type: 'object',
+        properties: {
+          issueId: { type: 'string', description: 'Issue identifier or id.' },
+          body: { type: 'string', description: 'Markdown comment body.' },
+        },
+        required: ['issueId', 'body'],
+      },
+    },
+  ],
+});
