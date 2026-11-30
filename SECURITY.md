@@ -103,7 +103,9 @@ you should know them before you deploy:
 - **An API token is a password.** Anyone holding one can use that owner's
   connected accounts through Roster, within what the write confirmation allows.
   Only hashes are stored in the configuration; the token itself lives wherever
-  the person put it.
+  the person put it. The one exception is `ROSTER_TOKEN`, a single token in
+  plain form for hosts that deploy from a form (Railway); there it sits in the
+  host's settings next to the master key.
 - **A sign-in from the Claude apps or ChatGPT cannot be ended on its own.** Roster keeps
   no record of these sign-ins: the tokens it issues are signed, not stored. One
   lasts 90 days at most, and ends when the person's API token is replaced or

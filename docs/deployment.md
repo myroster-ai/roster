@@ -218,6 +218,65 @@ Sign-in from the Claude apps and ChatGPT needs the opposite: Anthropic's or
 OpenAI's servers have to reach Roster. If you narrow access, leave it open to
 the ones you use. Both publish the addresses their servers connect from.
 
+## On Railway
+
+[Railway](https://railway.com) runs Roster and its Postgres for you, on an
+`https` address of its own, so sign-in from the Claude apps and ChatGPT works
+from the start. You need a Railway account; it is billed by Railway, not by
+this project.
+
+Set it up once in your Railway project:
+
+1. **Add a Postgres database** (New → Database → PostgreSQL). Keep its default
+   name, `Postgres`: the settings below refer to it by that name.
+2. **Add Roster** (New → Docker Image) with the image
+   `ghcr.io/myroster-ai/roster:latest`.
+3. **In Roster's Settings → Deploy**, set:
+
+   | Setting            | Value                                                                  |
+   | ------------------ | ---------------------------------------------------------------------- |
+   | Pre-deploy command | `/usr/local/bin/node /app/apps/gateway-server/dist/roster.mjs migrate` |
+   | Start command      | `/usr/local/bin/node /app/apps/gateway-server/dist/roster.mjs serve`   |
+   | Healthcheck path   | `/healthz`                                                             |
+
+   Railway runs both commands without a shell, so they name the program in
+   full. The pre-deploy command creates and upgrades the database before every
+   start, as `migrate` does in Compose.
+
+4. **In Settings → Networking**, generate a domain, on port `8080`.
+5. **In Variables**, add these. `${{…}}` is Railway's own syntax: it fills in
+   the database's address and makes a random value for each secret.
+
+   ```sh
+   ROSTER_PUBLIC_URL=https://${{RAILWAY_PUBLIC_DOMAIN}}
+   ROSTER_TOKEN=rst_<43 random characters: letters, digits, - and _>
+   ROSTER_TOKEN_NAME=me
+   ROSTER_MASTER_KEY=<openssl rand -base64 32>
+   ROSTER_SIGN_IN_KEY=<openssl rand -base64 32, a different one>
+   ROSTER_APP_DB_PASSWORD=<openssl rand -hex 32>
+   ROSTER_REFRESHER_DB_PASSWORD=<openssl rand -hex 32, a different one>
+   ROSTER_MIGRATE_DATABASE_URL=${{Postgres.DATABASE_URL}}
+   DATABASE_URL=postgres://roster_app:${{ROSTER_APP_DB_PASSWORD}}@${{Postgres.PGHOST}}:${{Postgres.PGPORT}}/${{Postgres.PGDATABASE}}
+   ROSTER_REFRESHER_DATABASE_URL=postgres://roster_refresher:${{ROSTER_REFRESHER_DB_PASSWORD}}@${{Postgres.PGHOST}}:${{Postgres.PGPORT}}/${{Postgres.PGDATABASE}}
+   ```
+
+   In a Railway template, the random values are written as
+   `rst_${{secret(43, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_")}}`
+   for the token, `${{secret(43, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/")}}=`
+   for each key and `${{secret(64, "0123456789abcdef")}}` for each password.
+
+6. **Deploy.** When it is up, your token is the value of `ROSTER_TOKEN` in
+   Variables, and the address to add to your assistant is the domain from step
+   4 followed by `/mcp`. [Clients](clients.md) shows how, for each assistant.
+
+`ROSTER_TOKEN` is a token in plain form, which Roster otherwise never keeps in
+its settings: see [API tokens](configuration.md#api-tokens) for why it is
+acceptable here. Once Roster runs, you can make tokens for other people with
+the `token` command on your own machine and list them in `ROSTER_TOKENS`.
+
+Keep a copy of `ROSTER_MASTER_KEY` outside Railway. Without it, a backup of the
+database cannot be read.
+
 ## Upgrading
 
 ```sh

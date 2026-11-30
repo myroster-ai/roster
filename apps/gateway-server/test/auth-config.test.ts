@@ -42,7 +42,7 @@ describe('dev mode and API tokens are mutually exclusive', () => {
 
   it('names both variables so the operator knows which to remove', () => {
     expect(() => buildAuthSetup(tokenEnv({ ROSTER_ALLOW_DEV_OWNER: '1' }))).toThrow(
-      /ROSTER_ALLOW_DEV_OWNER=1 and ROSTER_TOKENS/,
+      /ROSTER_ALLOW_DEV_OWNER=1 and API tokens \(ROSTER_TOKENS or ROSTER_TOKEN\)/,
     );
   });
 
@@ -325,5 +325,88 @@ describe('sign-in from the Claude apps', () => {
     expect(() =>
       buildAuthSetup(signInEnv({ ROSTER_PUBLIC_URL: 'http://roster.example.com' })),
     ).toThrow(/is not https/);
+  });
+});
+
+describe('one token in plain form (ROSTER_TOKEN), for deploy templates', () => {
+  // What a Railway template generates: rst_ plus 43 characters of base64url.
+  const plain = generateToken();
+
+  it('signs in as "me" when no name is given', async () => {
+    const { resolver } = buildAuthSetup({ ROSTER_TOKEN: plain });
+    expect(await resolver.resolve({ authorization: `Bearer ${plain}` })).toBe(ownerIdForName('me'));
+  });
+
+  it('signs in under ROSTER_TOKEN_NAME when it is set', async () => {
+    const { resolver } = buildAuthSetup({ ROSTER_TOKEN: plain, ROSTER_TOKEN_NAME: 'sam' });
+    expect(await resolver.resolve({ authorization: `Bearer ${plain}` })).toBe(
+      ownerIdForName('sam'),
+    );
+  });
+
+  it('works next to ROSTER_TOKENS, and both kinds of token sign in', async () => {
+    const { resolver, notes } = buildAuthSetup(tokenEnv({ ROSTER_TOKEN: plain }));
+    expect(await resolver.resolve({ authorization: `Bearer ${plain}` })).toBe(ownerIdForName('me'));
+    expect(await resolver.resolve({ authorization: `Bearer ${aliceToken}` })).toBe(
+      ownerIdForName('alice'),
+    );
+    expect(notes.join(' ')).toMatch(/3 configured \(alice, bob, me\)/);
+  });
+
+  it('says in the startup log that a token is held in plain form, without the token', () => {
+    const { notes } = buildAuthSetup({ ROSTER_TOKEN: plain });
+    const text = notes.join('\n');
+    expect(text).toMatch(/ROSTER_TOKEN holds a token in plain form/);
+    expect(text).not.toContain(plain);
+  });
+
+  it('refuses a value that is not a generated token, without repeating it', () => {
+    // A hand-typed password must not become a credential, and a startup error
+    // is a log line.
+    for (const value of ['hunter2', `rst_${'a'.repeat(42)}`, `${plain}x`]) {
+      let message = '';
+      try {
+        buildAuthSetup({ ROSTER_TOKEN: value });
+      } catch (err) {
+        message = (err as Error).message;
+      }
+      expect(message).toMatch(/ROSTER_TOKEN is not a Roster token/);
+      expect(message).not.toContain(value);
+    }
+  });
+
+  it('refuses an invalid name', () => {
+    expect(() => buildAuthSetup({ ROSTER_TOKEN: plain, ROSTER_TOKEN_NAME: 'Sam' })).toThrow(
+      /ROSTER_TOKEN_NAME is not a valid name/,
+    );
+  });
+
+  it('refuses a name ROSTER_TOKENS already uses', () => {
+    expect(() =>
+      buildAuthSetup(tokenEnv({ ROSTER_TOKEN: plain, ROSTER_TOKEN_NAME: 'alice' })),
+    ).toThrow(/ROSTER_TOKENS lists that name too/);
+  });
+
+  it('refuses the same token as an entry in ROSTER_TOKENS', () => {
+    // Two names on one token would let one person act as another.
+    expect(() => buildAuthSetup(tokenEnv({ ROSTER_TOKEN: aliceToken }))).toThrow(
+      /same token as an entry in ROSTER_TOKENS/,
+    );
+  });
+
+  it('is refused together with dev mode, like ROSTER_TOKENS', () => {
+    expect(() => buildAuthSetup({ ROSTER_TOKEN: plain, ROSTER_ALLOW_DEV_OWNER: '1' })).toThrow(
+      /Refusing to start/,
+    );
+  });
+
+  it('is refused over plain http to a public address, like ROSTER_TOKENS', () => {
+    expect(() =>
+      buildAuthSetup({ ROSTER_TOKEN: plain, ROSTER_PUBLIC_URL: 'http://roster.example.com' }),
+    ).toThrow(/unencrypted/);
+  });
+
+  it('still counts as not configured when blank', () => {
+    expect(readTokenEntries({ ROSTER_TOKEN: '  ' })).toBeNull();
   });
 });

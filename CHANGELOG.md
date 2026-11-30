@@ -7,6 +7,15 @@ versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 Before 1.0, a minor version (0.2.0) may contain breaking changes; they are
 always listed under "Changed" or "Removed" with what to do about them.
 
+## [Unreleased]
+
+### Added
+
+- `ROSTER_TOKEN`: one API token in plain form, for hosts that deploy from a
+  form and cannot run the `token` command first, such as Railway. It signs in
+  under `ROSTER_TOKEN_NAME` (default `me`) and can sit next to `ROSTER_TOKENS`.
+- Running Roster on Railway, in the deployment guide.
+
 ## [0.1.0] - 2026-11-30
 
 The first public release.

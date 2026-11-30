@@ -15,6 +15,12 @@
  *     randomness, not something a person chose, so there is no dictionary to
  *     run. (This is the same reasoning GitHub applies to its own API tokens.)
  *
+ *     One exception, opt-in: `ROSTER_TOKEN` holds a single token in plain form,
+ *     for hosts that deploy from a form and cannot run the token command first
+ *     (a Railway template generates it). There the token sits in the host's
+ *     encrypted settings next to `ROSTER_MASTER_KEY`, which already unlocks
+ *     every stored account, so it adds little. See `plainTokenEntry`.
+ *
  *  2. ONLY GENERATED TOKENS ARE ACCEPTED. A presented token must have the exact
  *     shape `generateToken` produces before it is even hashed. Without this an
  *     operator could hash the word "password", list it, and have a credential
@@ -92,6 +98,33 @@ export function isValidTokenName(name: string): boolean {
 /** The `ROSTER_TOKENS` entry for a name and its token. Contains no secret. */
 export function formatTokenEntry(name: string, token: string): string {
   return `${name}:sha256:${hashToken(token)}`;
+}
+
+/**
+ * The entry for a token given in plain form (`ROSTER_TOKEN`).
+ *
+ * Held to the same rules as a presented token: only the shape
+ * `generateToken` produces is accepted, so a hand-typed password cannot become
+ * a credential. Errors never repeat the token: a startup error is a log line.
+ */
+export function plainTokenEntry(name: string, token: string): TokenEntry {
+  if (!isValidTokenName(name)) {
+    throw new Error(
+      `ROSTER_TOKEN_NAME is not a valid name. Names are 1-64 characters: lowercase ` +
+        `letters, digits, dot, dash and underscore, starting with a letter or digit.`,
+    );
+  }
+  if (!TOKEN_SHAPE.test(token)) {
+    throw new Error(
+      `ROSTER_TOKEN is not a Roster token. It must be "rst_" followed by 43 characters ` +
+        `(letters, digits, "-" and "_"), as the token command or a deploy template makes it.`,
+    );
+  }
+  return {
+    name,
+    hash: createHash('sha256').update(token, 'utf8').digest(),
+    ownerId: ownerIdForName(name),
+  };
 }
 
 /**
