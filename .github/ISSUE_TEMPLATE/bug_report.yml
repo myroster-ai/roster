@@ -36,7 +36,7 @@ body:
     attributes:
       label: Roster version
       description: The output of `docker run --rm ghcr.io/myroster-ai/roster version`, the image tag, or the commit if you run from source.
-      placeholder: 0.2.0
+      placeholder: 0.2.1
     validations:
       required: true
   - type: dropdown
