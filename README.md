@@ -172,6 +172,10 @@ How each of these works, and what Roster does **not** protect against:
 - [Deployment](docs/deployment.md): HTTPS, upgrades, backups, your own Postgres
 - [How it works](docs/how-it-works.md): the design and its limits
 
+A directory that checks a server by running it can use `roster stdio`. That
+command lists the tools and refuses every call. It is not a way to use Roster.
+[Deployment](docs/deployment.md) is.
+
 ## Status and roadmap
 
 Roster is pre-1.0 and early. Expect rough edges, and read the release notes

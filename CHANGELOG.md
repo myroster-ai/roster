@@ -9,6 +9,13 @@ always listed under "Changed" or "Removed" with what to do about them.
 
 ## [Unreleased]
 
+### Added
+
+- `roster stdio` lists every tool over standard input and output, including
+  Gmail, with no database and no secrets. A tool call is refused. It is how a
+  directory inspects Roster, not how an assistant connects. The gateway is
+  still `roster serve`.
+
 ## [0.2.1] - 2026-12-01
 
 ### Added

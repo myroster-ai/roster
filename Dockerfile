@@ -131,6 +131,8 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
   CMD ["/usr/local/bin/node", "-e", "fetch('http://127.0.0.1:'+(process.env.PORT||8080)+'/healthz').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
 
 # `docker run <image>` starts the gateway. Anything after the image name is a
-# Roster command instead: `migrate`, `token <name>`, `version`, `help`.
+# Roster command instead: `migrate`, `token <name>`, `stdio`, `version`, `help`.
+# `stdio` lists tools for a directory and refuses every call. The gateway is
+# still `serve`.
 ENTRYPOINT ["/usr/local/bin/node", "--enable-source-maps", "/app/apps/gateway-server/dist/roster.mjs"]
 CMD ["serve"]

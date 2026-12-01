@@ -347,6 +347,24 @@ const MANAGEMENT_TOOLS: ManagementTool[] = [
 
 const byName = new Map(MANAGEMENT_TOOLS.map((t) => [t.name, t]));
 
+/**
+ * Management tools as the MCP list presents them.
+ *
+ * Shared with `roster stdio`, which has to advertise the same tools and must
+ * not keep a second copy of the names and schemas.
+ */
+export function managementToolDescriptors(): Array<{
+  name: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
+}> {
+  return MANAGEMENT_TOOLS.map(({ name, description, inputSchema }) => ({
+    name,
+    description,
+    inputSchema,
+  }));
+}
+
 /** An error tool result. `isError` so the model cannot read a refusal as success. */
 function errorResult(text: string): CallToolResult {
   return { content: [{ type: 'text', text }], isError: true };
@@ -432,14 +450,7 @@ export function createRosterServer(
   );
 
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
-    tools: [
-      ...MANAGEMENT_TOOLS.map(({ name, description, inputSchema }) => ({
-        name,
-        description,
-        inputSchema,
-      })),
-      ...(deps.router ? deps.router.toolDescriptors() : []),
-    ],
+    tools: [...managementToolDescriptors(), ...(deps.router ? deps.router.toolDescriptors() : [])],
   }));
 
   server.setRequestHandler(CallToolRequestSchema, async (req, extra): Promise<CallToolResult> => {

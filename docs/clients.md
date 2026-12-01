@@ -16,6 +16,10 @@ Your token is the one `roster token <name>` printed, starting with `rst_`. It
 is a password: it lets its holder use your connected accounts through Roster.
 Keep it out of files you commit or share.
 
+An assistant connects over HTTP, as above. `roster stdio` is a different thing:
+it only lists the tools, so a directory can inspect them, and it refuses every
+call. See [Inspecting the tools](how-it-works.md#inspecting-the-tools).
+
 The examples use `http://127.0.0.1:8080`, the address of a local install. If
 your Roster is behind HTTPS, use that address instead, for example
 `https://roster.example.com/mcp`.
