@@ -26,7 +26,7 @@ export type TokenLongevity = 'non_expiring' | 'refresh' | 'rotating' | 'sliding'
  *               all work this way, and it is why Roster ships no credentials.
  * - 'static'  : the client was created by hand in the provider's dashboard and
  *               its id/secret arrive from configuration. Google
- *               publishes no `registration_endpoint` at all and offer no
+ *               publishes no `registration_endpoint` at all and offers no
  *               `token_endpoint_auth_method` of `none`, so there is no version
  *               of this Roster can do for itself.
  *

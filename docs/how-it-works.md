@@ -10,9 +10,9 @@ the tokens are protected, and where that protection ends.
 ┌──────────────┐   API token   ┌────────────────────┐  the account's  ┌──────────────┐
 │  MCP client  │ ────────────▶ │      gateway       │ ──── token ───▶ │ Linear MCP   │
 │ (Claude Code,│ ◀──────────── │                    │ ◀────────────── │ Cloudflare   │
-│  Cursor, …)  │    results    └─────────┬──────────┘     results     │              │
-└──────────────┘                         │                            │ Gmail API    │
-                                         │                            └──────────────┘
+│  Cursor, …)  │    results    └─────────┬──────────┘     results     │ Gmail API    │
+└──────────────┘                         │                            └──────────────┘
+                                         │
                                 encrypted tokens only
                                          ▼
                                 ┌────────────────────┐        ┌─────────────────────┐

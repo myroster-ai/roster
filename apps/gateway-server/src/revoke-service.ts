@@ -83,7 +83,7 @@ export class RevokeService {
         revoked: false,
         stillUsable: null,
         detail:
-          `This Roster has no "${provider}" connector any more, so it cannot revoke the ` +
+          `No "${provider}" connector is enabled on this Roster, so it cannot revoke the ` +
           `token. Roster deleted its copy; remove Roster's access in ${provider} directly.`,
       };
     }
