@@ -62,8 +62,9 @@ const STYLE_HASH = createHash('sha256').update(STYLE).digest('base64');
  * No scripts, no framing by another site (the confirm page is one click from a
  * consent screen, which is what clickjacking wants), no caching and no
  * referrer (the URLs carry tickets and codes). `formTo` is set on a page with
- * a form: '' lets it post here only, and an origin lets the redirect after it
- * lead there too (browsers apply `form-action` to that redirect as well).
+ * a form: '' lets it post here only, and a source (an origin, or `https:`)
+ * lets the redirects after it lead there too (browsers apply `form-action` to
+ * every redirect as well).
  * Also used by the approval page (approval-routes.ts).
  */
 export function send(
@@ -178,7 +179,13 @@ export function createConnectRouter(flow: ConnectFlow, resolver: OwnerResolver):
        <p class="note">Continue only if ${person ? `you are ${escapeHtml(person)} and ` : ''}you
        asked for this link yourself, a moment ago. If someone sent it to you, close this tab:
        the account you approve would be theirs to use.</p>`,
-      view.authorizeOrigin,
+      // Any https address, not only the provider's own origin: browsers apply
+      // `form-action` to every redirect after the form, and some providers'
+      // authorize endpoints hand on to another host (Notion's to
+      // api.notion.com, Craft's to docs.craft.do). Naming only the first one
+      // blocked that hop without a word, after the ticket was already spent.
+      // The page runs no scripts and its one form is ours, so this costs nothing.
+      'https:',
     );
   });
 
