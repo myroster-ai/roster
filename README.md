@@ -16,6 +16,10 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-Apache--2.0-blue" alt="Licence: Apache-2.0"></a>
 </p>
 
+<p align="center">
+  <img src="assets/demo/roster-demo.gif" alt="Roster in 24 seconds: the assistant searches the work and personal Gmail accounts by name, then drafts a reply from personal, and Roster asks for approval naming that account before anything is written." width="960">
+</p>
+
 ---
 
 Most people have more than one account in the same app: a work Linear and a
