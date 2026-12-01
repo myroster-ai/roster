@@ -38,12 +38,18 @@ importers:
       '@roster/connector-cloudflare':
         specifier: workspace:*
         version: link:../../packages/connectors/cloudflare
+      '@roster/connector-craft':
+        specifier: workspace:*
+        version: link:../../packages/connectors/craft
       '@roster/connector-gmail':
         specifier: workspace:*
         version: link:../../packages/connectors/gmail
       '@roster/connector-linear':
         specifier: workspace:*
         version: link:../../packages/connectors/linear
+      '@roster/connector-notion':
+        specifier: workspace:*
+        version: link:../../packages/connectors/notion
       '@roster/connector-sdk':
         specifier: workspace:*
         version: link:../../packages/connector-sdk
@@ -154,6 +160,19 @@ importers:
         specifier: ^5.6.3
         version: 5.9.3
 
+  packages/connectors/craft:
+    dependencies:
+      '@roster/connector-sdk':
+        specifier: workspace:*
+        version: link:../../connector-sdk
+    devDependencies:
+      '@roster/redaction':
+        specifier: workspace:*
+        version: link:../../redaction
+      typescript:
+        specifier: ^5.6.3
+        version: 5.9.3
+
   packages/connectors/gmail:
     dependencies:
       '@roster/connector-sdk':
@@ -168,6 +187,19 @@ importers:
         version: 5.9.3
 
   packages/connectors/linear:
+    dependencies:
+      '@roster/connector-sdk':
+        specifier: workspace:*
+        version: link:../../connector-sdk
+    devDependencies:
+      '@roster/redaction':
+        specifier: workspace:*
+        version: link:../../redaction
+      typescript:
+        specifier: ^5.6.3
+        version: 5.9.3
+
+  packages/connectors/notion:
     dependencies:
       '@roster/connector-sdk':
         specifier: workspace:*

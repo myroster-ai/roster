@@ -9,6 +9,26 @@ always listed under "Changed" or "Removed" with what to do about them.
 
 ## [Unreleased]
 
+### Added
+
+- A Craft connector. One connection is one Craft space, so several spaces each
+  get their own name. `craft_read` and `craft_write` each take one Craft
+  command, such as `search --include roadmap` or `tasks add --markdown "…"`;
+  the prompt for a write shows the whole command. No setup.
+- A Notion connector. One connection is one Notion workspace. Search, read and
+  query databases; create and edit pages and comment, each after asking. No
+  setup.
+
+### Fixed
+
+- Connecting an app whose sign-in page hands on to a second address (Craft and
+  Notion both do) did nothing on the first click of Continue, and the second
+  click said the link had expired. The confirm page now lets the browser follow
+  those hops.
+- Disconnecting an account whose provider revokes the refresh token but cannot
+  recall a short-lived access token (Craft) now says when that access token
+  expires, instead of warning that it still works and should be revoked by hand.
+
 ### Removed
 
 - The Slack connector. Slack lets only internal apps, or apps listed in its

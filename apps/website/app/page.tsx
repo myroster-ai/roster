@@ -248,6 +248,20 @@ const connectors = [
     tools: 4,
   },
   {
+    name: 'Craft',
+    status: 'Ready',
+    body: 'Documents, tasks and search, one space per name.',
+    note: 'Nothing to set up.',
+    tools: 2,
+  },
+  {
+    name: 'Notion',
+    status: 'Ready',
+    body: 'Pages, databases and comments, one workspace per name.',
+    note: 'Nothing to set up.',
+    tools: 9,
+  },
+  {
     name: 'Gmail',
     status: 'Ready',
     body: 'Read and draft. It cannot send or delete.',
@@ -256,7 +270,7 @@ const connectors = [
   },
 ];
 
-const planned = ['Notion', 'Atlassian'];
+const planned = ['Atlassian'];
 
 function Connectors() {
   return (
@@ -273,7 +287,9 @@ function Connectors() {
         </div>
 
         {/* Columns, not boxes: one strong rule on top, hairlines only between
-            neighbours (stacked on a phone, two by two, then all in one row). */}
+            neighbours (stacked on a phone, then two, then three to a row). A
+            row after the first gets a hairline on top; a column after the
+            first, a hairline on its left. */}
         <div className="mt-14 grid border-t-2 border-b border-t-ink border-b-hairline sm:grid-cols-2 lg:grid-cols-3">
           {connectors.map((c, i) => (
             <div
@@ -283,9 +299,9 @@ function Connectors() {
                 i > 0 ? 'border-t' : '',
                 i < 2 ? 'sm:border-t-0' : 'sm:border-t',
                 i % 2 === 1 ? 'sm:border-l sm:pl-7' : 'sm:border-l-0 sm:pr-7 sm:pl-0',
-                'lg:border-t-0',
-                i > 0 ? 'lg:border-l lg:pl-7' : '',
-                i < connectors.length - 1 ? 'lg:pr-7' : 'lg:pr-0',
+                i < 3 ? 'lg:border-t-0' : 'lg:border-t',
+                i % 3 === 0 ? 'lg:border-l-0 lg:pl-0' : 'lg:border-l lg:pl-7',
+                i % 3 === 2 ? 'lg:pr-0' : 'lg:pr-7',
               ].join(' ')}
             >
               <p className="flex items-center gap-2 font-mono text-[11px] tracking-[0.14em] text-ink uppercase">
