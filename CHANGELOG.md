@@ -9,6 +9,10 @@ always listed under "Changed" or "Removed" with what to do about them.
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-01
+
+Upgrading: if you connected Slack accounts, see Removed.
+
 ### Added
 
 - A Craft connector. One connection is one Craft space, so several spaces each
@@ -19,6 +23,18 @@ always listed under "Changed" or "Removed" with what to do about them.
 - A Notion connector. One connection is one Notion workspace. Search, read and
   query databases; create and edit pages and comment, each after asking. No
   setup.
+
+### Removed
+
+- The Slack connector. Slack lets only internal apps, or apps listed in its
+  Marketplace, use its MCP server, so one Roster could hold Slack accounts from
+  one workspace only. Holding several accounts per app is what Roster is for, so
+  Slack's own MCP server serves you just as well.
+  - Slack accounts you connected stay in `roster_list_accounts`, with their
+    tokens stored, until you disconnect them. Disconnecting one works, but
+    Roster can no longer revoke its access: remove the app in Slack yourself.
+  - Remove `ROSTER_OAUTH_SLACK_CLIENT_ID` and `ROSTER_OAUTH_SLACK_CLIENT_SECRET`
+    from your settings. Roster ignores them, and you can delete the Slack app.
 
 ### Fixed
 
@@ -33,17 +49,12 @@ always listed under "Changed" or "Removed" with what to do about them.
   recall a short-lived access token (Craft) now says when that access token
   expires, instead of warning that it still works and should be revoked by hand.
 
-### Removed
+### Security
 
-- The Slack connector. Slack lets only internal apps, or apps listed in its
-  Marketplace, use its MCP server, so one Roster could hold Slack accounts from
-  one workspace only. Holding several accounts per app is what Roster is for, so
-  Slack's own MCP server serves you just as well.
-  - Slack accounts you connected stay in `roster_list_accounts`, with their
-    tokens stored, until you disconnect them. Disconnecting one works, but
-    Roster can no longer revoke its access: remove the app in Slack yourself.
-  - Remove `ROSTER_OAUTH_SLACK_CLIENT_ID` and `ROSTER_OAUTH_SLACK_CLIENT_SECRET`
-    from your settings. Roster ignores them, and you can delete the Slack app.
+- `cross-spawn`, which Roster gets through the MCP SDK, is pinned to 7.1.2 for
+  GHSA-ghv9-86vm-4v8m (command injection on Windows when running a batch file).
+  Roster never reaches that code, and its image is Linux; the pin clears the
+  alert that image scanners raise.
 
 ## [0.1.0] - 2026-11-30
 
