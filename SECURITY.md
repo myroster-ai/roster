@@ -153,15 +153,15 @@ and build provenance. To check that an image was built here, from the tag it
 claims, with cosign 3 or later:
 
 ```sh
-cosign verify ghcr.io/myroster-ai/roster:0.2.1 \
-  --certificate-identity https://github.com/myroster-ai/roster/.github/workflows/release.yml@refs/tags/v0.2.1 \
+cosign verify ghcr.io/myroster-ai/roster:0.3.0 \
+  --certificate-identity https://github.com/myroster-ai/roster/.github/workflows/release.yml@refs/tags/v0.3.0 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
 Or with the GitHub CLI:
 
 ```sh
-gh attestation verify oci://ghcr.io/myroster-ai/roster:0.2.1 --repo myroster-ai/roster
+gh attestation verify oci://ghcr.io/myroster-ai/roster:0.3.0 --repo myroster-ai/roster
 ```
 
 Each GitHub Release lists the exact image digest and the command for that
