@@ -19,7 +19,7 @@
 ---
 
 Most people have more than one account in the same app: a work Linear and a
-client's Linear, two Slack workspaces, a personal and a company mailbox. An AI
+client's Linear, two Cloudflare logins, a personal and a company mailbox. An AI
 assistant connects to one of each, and switching means signing out and in again.
 
 Roster sits between your assistant and those apps. You connect each account
@@ -129,12 +129,11 @@ To use Roster from more than one machine, put it behind HTTPS:
 
 ## Connectors
 
-| App        | What the assistant can do                                       | Setup                                         |
-| ---------- | --------------------------------------------------------------- | --------------------------------------------- |
-| Linear     | Read issues, teams and projects; create and comment             | None                                          |
-| Cloudflare | Read and change anything in the Cloudflare API; search its docs | None                                          |
-| Slack      | Search, read channels and threads, look up people; send         | Your own Slack app, one workspace per install |
-| Gmail      | Search and read mail, create drafts. Never sends                | Your own Google Cloud OAuth client            |
+| App        | What the assistant can do                                       | Setup                              |
+| ---------- | --------------------------------------------------------------- | ---------------------------------- |
+| Linear     | Read issues, teams and projects; create and comment             | None                               |
+| Cloudflare | Read and change anything in the Cloudflare API; search its docs | None                               |
+| Gmail      | Search and read mail, create drafts. Never sends                | Your own Google Cloud OAuth client |
 
 Details, limits and step-by-step setup: [docs/connectors.md](docs/connectors.md).
 
@@ -160,7 +159,7 @@ How each of these works, and what Roster does **not** protect against:
 
 - [Getting started](docs/getting-started.md): the quick start above, explained
 - [Connecting your assistant](docs/clients.md)
-- [Connectors](docs/connectors.md): Linear, Cloudflare, Slack, Gmail
+- [Connectors](docs/connectors.md): Linear, Cloudflare, Gmail
 - [Configuration](docs/configuration.md): every setting, API tokens, the master
   key and Cloud KMS
 - [Deployment](docs/deployment.md): HTTPS, upgrades, backups, your own Postgres
@@ -194,6 +193,6 @@ the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 [Apache License 2.0](LICENSE). Copyright 2026 The Roster Authors.
 
-Linear, Cloudflare, Slack, Gmail and the other product names are trademarks of their
+Linear, Cloudflare, Gmail and the other product names are trademarks of their
 owners. Roster is an independent project and is not affiliated with or endorsed
 by them.

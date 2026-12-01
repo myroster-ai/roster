@@ -73,6 +73,18 @@ function service(
 }
 
 describe('RevokeService', () => {
+  it('reports, rather than throws, for an account whose connector is gone', async () => {
+    const captured: Captured[] = [];
+    const upstream = new FakeUpstream('works');
+    const svc = service(upstream, fakeFetch(200, captured));
+    const report = await svc.revoke('slack', TOKENS);
+
+    expect(report).toMatchObject({ supported: false, revoked: false, stillUsable: null });
+    expect(report.detail).toContain('No "slack" connector is enabled');
+    expect(captured).toHaveLength(0);
+    expect(upstream.calls).toHaveLength(0);
+  });
+
   it('revokes and confirms the token stopped working', async () => {
     const svc = service(new FakeUpstream('throws'), fakeFetch(200));
     const report = await svc.revoke('linear', TOKENS);
@@ -243,14 +255,17 @@ describe('RevokeService', () => {
 const OWNER = '00000000-0000-4000-8000-0000000000cc';
 
 /** A connected account plus a client wired to the real disconnect handler. */
-async function withConnectedAccount(revoker?: RevokeService): Promise<{
+async function withConnectedAccount(
+  revoker?: RevokeService,
+  provider = 'linear',
+): Promise<{
   client: Client;
   accounts: ReturnType<typeof makeHarness>['accounts'];
 }> {
   const h = makeHarness();
   await h.connect.connect({
     ownerId: OWNER,
-    provider: 'linear',
+    provider,
     alias: 'business',
     token: {
       providerAccountId: 'u_1',
@@ -274,10 +289,10 @@ async function withConnectedAccount(revoker?: RevokeService): Promise<{
   return { client, accounts: h.accounts };
 }
 
-async function disconnect(client: Client): Promise<Record<string, unknown>> {
+async function disconnect(client: Client, provider = 'linear'): Promise<Record<string, unknown>> {
   const res = await client.callTool({
     name: 'roster_disconnect_account',
-    arguments: { provider: 'linear', account: 'business' },
+    arguments: { provider, account: 'business' },
   });
   const text = ((res.content ?? []) as Array<{ text?: string }>)[0]?.text ?? '{}';
   return JSON.parse(text) as Record<string, unknown>;
@@ -311,6 +326,26 @@ describe('roster_disconnect_account', () => {
     expect(out.disconnected).toBe(true);
     expect(out.revoked).toBe(false);
     expect(String(out.note)).toMatch(/did not confirm revocation/i);
+    expect(await accounts.listAccounts(OWNER)).toHaveLength(0);
+    await client.close();
+  });
+
+  it('disconnects an account whose connector was removed, and says what is left to do', async () => {
+    // Slack accounts connected before Slack was removed are still stored.
+    const captured: Captured[] = [];
+    const upstream = new FakeUpstream('works');
+    const { client, accounts } = await withConnectedAccount(
+      service(upstream, fakeFetch(200, captured)),
+      'slack',
+    );
+
+    const out = await disconnect(client, 'slack');
+
+    expect(out.disconnected).toBe(true);
+    expect(out.revoked).toBe(false);
+    expect(String(out.note)).toMatch(/remove Roster's access in slack directly/);
+    expect(captured).toHaveLength(0);
+    expect(upstream.calls).toHaveLength(0);
     expect(await accounts.listAccounts(OWNER)).toHaveLength(0);
     await client.close();
   });

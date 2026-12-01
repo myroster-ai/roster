@@ -47,9 +47,6 @@ importers:
       '@roster/connector-sdk':
         specifier: workspace:*
         version: link:../../packages/connector-sdk
-      '@roster/connector-slack':
-        specifier: workspace:*
-        version: link:../../packages/connectors/slack
       '@roster/core-domain':
         specifier: workspace:*
         version: link:../../packages/core-domain
@@ -171,19 +168,6 @@ importers:
         version: 5.9.3
 
   packages/connectors/linear:
-    dependencies:
-      '@roster/connector-sdk':
-        specifier: workspace:*
-        version: link:../../connector-sdk
-    devDependencies:
-      '@roster/redaction':
-        specifier: workspace:*
-        version: link:../../redaction
-      typescript:
-        specifier: ^5.6.3
-        version: 5.9.3
-
-  packages/connectors/slack:
     dependencies:
       '@roster/connector-sdk':
         specifier: workspace:*

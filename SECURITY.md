@@ -83,7 +83,7 @@ In scope: this repository, the container images published at
 
 Out of scope:
 
-- Findings against Linear, Slack, Google or any other upstream provider. Please
+- Findings against Linear, Cloudflare, Google or any other upstream provider. Please
   report those to them directly.
 - Someone else's Roster install. Roster is self-hosted, and there is no service
   run by this project; a problem with a particular deployment belongs to whoever

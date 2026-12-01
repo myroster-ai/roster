@@ -18,12 +18,12 @@
  * Slack, Notion and Atlassian all refuse — verified 2026-08-08 — so those need
  * a real token, which in turn needs a real account on that provider.
  *
- *   UPSTREAM=https://mcp.slack.com/mcp TOKEN=xoxp-… node scripts/introspect-upstream.mjs
+ *   UPSTREAM=https://mcp.notion.com/mcp TOKEN=… node scripts/introspect-upstream.mjs
  *   UPSTREAM=https://mcp.cloudflare.com/mcp TOKEN=… node scripts/introspect-upstream.mjs
  *
  * Optional:
  *   EXPECT=save_issue,save_comment   fail unless every name is present
- *   PREFIX=slack_                    strip when suggesting Roster-facing names
+ *   PREFIX=notion_                   strip when suggesting Roster-facing names
  *
  * Prints no token and no message content — only tool metadata, which is public
  * API surface. Stores nothing.
@@ -38,7 +38,7 @@ const EXPECT = (process.env.EXPECT ?? '')
 const PREFIX = process.env.PREFIX ?? '';
 
 if (!UPSTREAM) {
-  console.error('Set UPSTREAM to the MCP endpoint, e.g. https://mcp.slack.com/mcp');
+  console.error('Set UPSTREAM to the MCP endpoint, e.g. https://mcp.notion.com/mcp');
   process.exit(1);
 }
 

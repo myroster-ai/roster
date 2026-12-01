@@ -33,9 +33,6 @@ ssh -N -L 8080:127.0.0.1:8080 you@your-server
 and use `http://127.0.0.1:8080/mcp` in your client, exactly as on a local
 install. A private network such as WireGuard or Tailscale works the same way.
 
-The Slack connector cannot be used like this: Slack only redirects to an `https`
-address.
-
 ### For several people: HTTPS with Caddy
 
 You need a domain name that points at the server, and ports 80 and 443 open.
@@ -86,8 +83,8 @@ curl https://roster.example.com/healthz
 ```
 
 Everyone now uses `https://roster.example.com/mcp` in their client. Accounts
-connected earlier keep working. If you set up Slack or Gmail before, update the
-redirect address in those apps to the new one (see [Connectors](connectors.md)).
+connected earlier keep working. If you set up Gmail before, update the
+redirect address in your Google OAuth client to the new one (see [Connectors](connectors.md)).
 
 ### Without opening ports: Cloudflare Tunnel
 
@@ -413,7 +410,7 @@ the roadmap.
 carry on; nothing stored is lost.
 
 **Roster needs to reach the providers.** Outbound HTTPS to the apps you connect
-(`mcp.linear.app`, `mcp.cloudflare.com`, `mcp.slack.com`, `slack.com`, `gmail.googleapis.com`,
+(`mcp.linear.app`, `mcp.cloudflare.com`, `gmail.googleapis.com`,
 `accounts.google.com`, `oauth2.googleapis.com`, `www.googleapis.com`), and to
 Google Cloud KMS if you use it. It makes no other outbound connections: there is no telemetry and no
 update check.
@@ -476,5 +473,5 @@ Then:
 docker compose down --volumes      # stops Roster and deletes its database
 ```
 
-and delete the folder. If you created a Slack app or a Google OAuth client for
-Roster, delete those too.
+and delete the folder. If you created a Google OAuth client for Roster, delete
+that too.

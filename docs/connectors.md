@@ -5,12 +5,11 @@ calls to that app's own MCP server (for Gmail, to Google's Gmail API). Roster ad
 token, the approval step for writes, and nothing else: what comes back is the
 provider's answer, passed through and never stored.
 
-| App                       | Setup before first use                 | Accounts per install                  |
-| ------------------------- | -------------------------------------- | ------------------------------------- |
-| [Linear](#linear)         | None                                   | Any number, from any workspace        |
-| [Cloudflare](#cloudflare) | None                                   | Any number, from any login            |
-| [Slack](#slack)           | Create a Slack app in your workspace   | Any number, all in that one workspace |
-| [Gmail](#gmail)           | Create an OAuth client in Google Cloud | Any number (see the limits)           |
+| App                       | Setup before first use                 | Accounts per install           |
+| ------------------------- | -------------------------------------- | ------------------------------ |
+| [Linear](#linear)         | None                                   | Any number, from any workspace |
+| [Cloudflare](#cloudflare) | None                                   | Any number, from any login     |
+| [Gmail](#gmail)           | Create an OAuth client in Google Cloud | Any number (see the limits)    |
 
 Tools marked **asks first** change something, so Roster shows you a prompt
 naming the account and waits for your approval.
@@ -87,124 +86,6 @@ Good to know:
 - Cloudflare's access tokens last an hour and are renewed by Roster when the
   account is used. Each renewal also replaces the refresh token, and Roster
   keeps the new one.
-
-## Slack
-
-Slack only lets two kinds of app use its MCP server: apps listed in the Slack
-Marketplace, and **internal apps**, which work only in the workspace that
-created them. So each Roster install uses a Slack app that you create in your
-own workspace. That takes about five minutes and needs permission to create
-apps there.
-
-The consequence: **one Roster install connects Slack accounts from one
-workspace.** Several people in that workspace can each connect their own
-account. A second workspace needs a second Roster install.
-
-Slack requires an `https` address for the redirect, so Roster must be reachable
-over HTTPS first. See [Deployment](deployment.md).
-
-### 1. Create the app
-
-Go to [api.slack.com/apps](https://api.slack.com/apps) → **Create New App** →
-**From a manifest** → choose your workspace → paste this, with your own address
-in `redirect_urls`:
-
-```yaml
-display_information:
-  name: Roster
-  description: Lets my AI assistant use my Slack account, with my approval.
-oauth_config:
-  redirect_urls:
-    - https://roster.example.com/connect/slack/callback
-  scopes:
-    # User scopes: Roster acts as the person who connects, never as a bot.
-    user:
-      - search:read.public
-      - search:read.private
-      - search:read.im
-      - search:read.mpim
-      - search:read.users
-      - search:read.files
-      - channels:history
-      - groups:history
-      - im:history
-      - mpim:history
-      - channels:read
-      - groups:read
-      - im:read
-      - mpim:read
-      - users:read
-      - users:read.email
-      - chat:write
-settings:
-  org_deploy_enabled: false
-  socket_mode_enabled: false
-  # Cannot be switched off again. Access tokens then last 12 hours and Roster
-  # renews them.
-  token_rotation_enabled: true
-```
-
-Three things to get right:
-
-- **Do not activate public distribution.** That would make the app "unlisted",
-  and Slack refuses those on its MCP server.
-- **Leave token rotation on.** A stolen access token then stops working within
-  twelve hours.
-- **Keep the scope list as it is.** Roster checks that every scope was granted
-  and refuses the connection otherwise.
-
-Roster always uses PKCE. If the app's **OAuth & Permissions** page offers to opt
-in to PKCE, do so; ours is set up that way.
-
-### 2. Turn on MCP access for the app
-
-In the app's settings, open
-`https://api.slack.com/apps/<your app id>/app-assistant` (**Agents & AI Apps**
-in the sidebar, at the time of writing) and enable MCP server access for the
-app.
-
-This step is easy to miss, and the symptom is confusing: connecting works, and
-then every call fails with `App is not enabled for Slack MCP server access`.
-
-### 3. Give Roster the app's credentials
-
-From the app's **Basic Information** page, copy the **Client ID** and **Client
-Secret** into `.env`:
-
-```sh
-ROSTER_OAUTH_SLACK_CLIENT_ID=…
-ROSTER_OAUTH_SLACK_CLIENT_SECRET=…
-```
-
-Then `docker compose up -d`. The log shows
-`Static OAuth clients configured: slack.` Set both values or neither: with only
-one, Roster refuses to start and names the missing one.
-
-### 4. Connect
-
-Ask the assistant to connect a Slack account and give it a name.
-
-| Tool                              | What it does                                         |            |
-| --------------------------------- | ---------------------------------------------------- | ---------- |
-| `slack_search_public`             | Search messages and files in public channels         |            |
-| `slack_search_public_and_private` | Search everything the account can see, including DMs |            |
-| `slack_search_channels`           | Find channels by name or description                 |            |
-| `slack_search_users`              | Find people by name, email or profile                |            |
-| `slack_read_channel`              | Read messages from a channel, group or DM            |            |
-| `slack_read_thread`               | Read a thread and its replies                        |            |
-| `slack_read_user_profile`         | Read a person's profile                              |            |
-| `slack_list_channel_members`      | List the members of a channel                        |            |
-| `slack_send_message_draft`        | Save a draft in Slack. Nothing is sent               | asks first |
-| `slack_send_message`              | Send a message as you                                | asks first |
-
-Good to know:
-
-- Roster acts as the person who connected, with what they can see in Slack.
-- Scheduling a message for later is deliberately not offered: you would approve
-  now and the effect would arrive when nobody is watching.
-- If connecting fails on Slack's page with
-  `invalid_team_for_non_distributed_app`, you are signing in to a different
-  workspace from the one the app belongs to.
 
 ## Gmail
 

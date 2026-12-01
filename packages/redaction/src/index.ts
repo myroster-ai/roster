@@ -34,6 +34,11 @@ const BUILTIN_PATTERNS: SecretPattern[] = [
   { name: 'google-access', re: /ya29\.[A-Za-z0-9._-]+/g },
   { name: 'google-refresh', re: /1\/\/[A-Za-z0-9._-]{20,}/g },
   { name: 'slack', re: /xox[baprs]-[A-Za-z0-9-]{10,}/g },
+  // Slack's rotating tokens, which the pattern above does not match. Slack is
+  // no longer a connector, but accounts connected before its removal keep
+  // their tokens stored until they are disconnected, so these stay built in.
+  { name: 'slack-rotating-access', re: /\bxoxe\.xox[a-z]-[-A-Za-z0-9]{20,}/g },
+  { name: 'slack-refresh', re: /\bxoxe-[-A-Za-z0-9]{20,}/g },
   { name: 'github', re: /gh[pousr]_[A-Za-z0-9]{20,}/g },
   { name: 'bearer', re: /\bBearer\s+[A-Za-z0-9._~+/-]{16,}=*/g },
   // A match may only START where the run of token characters starts. With `\b`

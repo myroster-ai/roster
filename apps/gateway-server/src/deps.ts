@@ -21,7 +21,6 @@ import { ConnectorRegistry } from '@roster/connector-sdk';
 import { linearConnector } from '@roster/connector-linear';
 import { gmailConnector } from '@roster/connector-gmail';
 import { cloudflareConnector } from '@roster/connector-cloudflare';
-import { slackConnector } from '@roster/connector-slack';
 import { AccountService, ConnectService } from '@roster/accounts';
 import {
   LocalKeyWrapper,
@@ -499,17 +498,6 @@ export async function buildDeps(
     registry.register(gmailConnector);
   } else {
     needsAnApp(gmailConnector);
-  }
-
-  // Slack is the same shape: a hand-made client — the workspace's
-  // own INTERNAL app, because Slack's MCP server refuses unlisted distributed
-  // apps — whose credentials arrive by configuration. One extra trap sits
-  // upstream of these variables: the app must ALSO be enabled for MCP server
-  // access in its dashboard, or every call answers 400 after a perfect OAuth.
-  if (isStaticClientConfigured(env, slackConnector.id)) {
-    registry.register(slackConnector);
-  } else {
-    needsAnApp(slackConnector);
   }
 
   // Teach redaction every registered provider's token shape BEFORE anything can

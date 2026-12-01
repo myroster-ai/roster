@@ -22,13 +22,13 @@ import { callText, makeHarness } from './harness';
 
 const OWNER = '00000000-0000-4000-8000-0000000000aa';
 
-const SLACK_OFF: NotEnabledConnector = {
-  id: 'slack',
-  displayName: 'Slack',
-  setup: 'Set ROSTER_OAUTH_SLACK_CLIENT_ID and ROSTER_OAUTH_SLACK_CLIENT_SECRET.',
+const GMAIL_OFF: NotEnabledConnector = {
+  id: 'gmail',
+  displayName: 'Gmail',
+  setup: 'Set ROSTER_OAUTH_GMAIL_CLIENT_ID and ROSTER_OAUTH_GMAIL_CLIENT_SECRET.',
 };
 
-/** A server with Linear switched on, Slack known but off, and a scripted flow. */
+/** A server with Linear switched on, Gmail known but off, and a scripted flow. */
 async function serverWith(flow: Partial<ConnectFlow> | null, extra: RosterServerDeps = {}) {
   const { accounts, registry } = makeHarness();
   const router = new ConnectorRouter(registry, accounts, {
@@ -40,7 +40,7 @@ async function serverWith(flow: Partial<ConnectFlow> | null, extra: RosterServer
       router,
       accounts,
       ...(flow ? { connectFlow: flow as ConnectFlow } : {}),
-      notEnabled: [SLACK_OFF],
+      notEnabled: [GMAIL_OFF],
       ...extra,
     },
   );
@@ -59,13 +59,13 @@ describe('roster_connect_account, for a connector that cannot be used here', () 
   it('says how to set up one that exists but is switched off', async () => {
     const client = await serverWith(untouched);
     const res = await callText(client, 'roster_connect_account', {
-      provider: 'slack',
+      provider: 'gmail',
       alias: 'team',
     });
     expect(res.isError).toBe(true);
-    expect(res.text).toContain('Slack is not set up on this Roster');
-    expect(res.text).toContain('ROSTER_OAUTH_SLACK_CLIENT_ID');
-    expect(res.text).toContain('ROSTER_OAUTH_SLACK_CLIENT_SECRET');
+    expect(res.text).toContain('Gmail is not set up on this Roster');
+    expect(res.text).toContain('ROSTER_OAUTH_GMAIL_CLIENT_ID');
+    expect(res.text).toContain('ROSTER_OAUTH_GMAIL_CLIENT_SECRET');
     // And what can be connected instead, so the answer is not a dead end.
     expect(res.text).toContain('Available on this Roster now: linear.');
   });

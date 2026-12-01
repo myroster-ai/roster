@@ -203,11 +203,11 @@ describe('buildDeps', () => {
     // assistant is given when someone asks it to connect one of them.
     const { deps } = await buildDeps(devEnv());
     const off = deps.notEnabled ?? [];
-    expect(off.map((c) => c.id).sort()).toEqual(['gmail', 'slack']);
-    const slack = off.find((c) => c.id === 'slack');
-    expect(slack?.displayName).toBe('Slack');
-    expect(slack?.setup).toContain('ROSTER_OAUTH_SLACK_CLIENT_ID');
-    expect(slack?.setup).toContain('ROSTER_OAUTH_SLACK_CLIENT_SECRET');
+    expect(off.map((c) => c.id)).toEqual(['gmail']);
+    const gmail = off.find((c) => c.id === 'gmail');
+    expect(gmail?.displayName).toBe('Gmail');
+    expect(gmail?.setup).toContain('ROSTER_OAUTH_GMAIL_CLIENT_ID');
+    expect(gmail?.setup).toContain('ROSTER_OAUTH_GMAIL_CLIENT_SECRET');
   });
 
   it('does not list a connector as off once it is configured', async () => {
@@ -217,7 +217,7 @@ describe('buildDeps', () => {
         ROSTER_OAUTH_GMAIL_CLIENT_SECRET: 'GOCSPX-not-a-real-secret',
       }),
     );
-    expect((deps.notEnabled ?? []).map((c) => c.id)).toEqual(['slack']);
+    expect(deps.notEnabled ?? []).toEqual([]);
   });
 
   it('registers Gmail once both credentials are present', async () => {
