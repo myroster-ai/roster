@@ -139,6 +139,7 @@ describe('every entry point, against a database that refuses the connection', ()
       ),
     disconnect: (d) => d.disconnect({ id: OWNER, ownerId: OWNER }),
     rename: (d) => d.rename({ id: OWNER, ownerId: OWNER }, MARKER),
+    setWriteMode: (d) => d.setWriteMode({ id: OWNER, ownerId: OWNER }, 'read-only'),
   };
 
   const store: Record<string, (s: PostgresAccountStore) => Promise<unknown>> = {

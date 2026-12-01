@@ -17,6 +17,7 @@ import {
   jsonb,
   uniqueIndex,
   index,
+  check,
 } from 'drizzle-orm/pg-core';
 
 export const connectedAccounts = pgTable(
@@ -47,6 +48,8 @@ export const connectedAccounts = pgTable(
     refreshLeaseOwner: text('refresh_lease_owner'),
 
     status: text('status').notNull().default('active'),
+    // 'ask' or 'read-only' (0001_account_write_mode.sql). See WriteMode in core-domain.
+    writeMode: text('write_mode').notNull().default('ask'),
 
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),
@@ -57,7 +60,12 @@ export const connectedAccounts = pgTable(
   // Without them this file and the migration disagree, and regenerating the
   // migration from this schema would silently drop soft-delete-aware
   // uniqueness — a disconnected alias could then never be reconnected.
+  // The check mirrors 0001_account_write_mode.sql for the same reason.
   (t) => ({
+    writeModeCk: check(
+      'connected_accounts_write_mode_ck',
+      sql`${t.writeMode} in ('ask','read-only')`,
+    ),
     ownerProviderAlias: uniqueIndex('connected_accounts_owner_provider_alias_uq')
       .on(t.ownerId, t.provider, t.alias)
       .where(sql`${t.deletedAt} is null`),

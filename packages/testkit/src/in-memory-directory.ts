@@ -16,6 +16,7 @@ import type {
   NewAccount,
   RefreshCommit,
   StoredAccount,
+  WriteMode,
 } from '@roster/core-domain';
 
 /**
@@ -88,6 +89,7 @@ export class InMemoryAccountDirectory implements AccountDirectory {
       ...account,
       tokenVersion: 1,
       status: 'active',
+      writeMode: 'ask',
     };
     this.rows.set(row.id, row);
     this.refreshFields.set(row.id, { refreshExpiresAt: null, refreshLeaseUntil: null });
@@ -211,6 +213,14 @@ export class InMemoryAccountDirectory implements AccountDirectory {
       throw new Error('unique violation: (owner, provider, alias)');
     }
     row.alias = alias;
+  }
+
+  async setWriteMode(ref: AccountRef, mode: WriteMode): Promise<void> {
+    const row = this.rows.get(ref.id);
+    if (!row || row.ownerId !== ref.ownerId || this.deleted.has(ref.id)) {
+      throw new Error(`no account ${ref.id}`);
+    }
+    row.writeMode = mode;
   }
 
   async updateTokens(ref: AccountRef, patch: AccountTokenPatch): Promise<void> {

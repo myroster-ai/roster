@@ -213,6 +213,29 @@ Approve?
 The model cannot answer the prompt. That is the point of using elicitation
 rather than a "confirm" argument the model could simply set.
 
+### Read-only accounts
+
+The prompt only helps if someone reads it. For an account you only want to
+read from, set its write mode to `read-only`:
+
+```
+roster_set_account_mode  provider: gmail · account: work · mode: read-only
+```
+
+From then on every write to that account, `roster_call` included, is refused
+before anyone is asked, and the assistant is told the account is read-only.
+A wrong account pick then costs a refused call, not a prompt approved out of
+habit. Reading still works, and the other accounts of the same app are not
+affected.
+
+- `ask` is the default and behaves as described above.
+- Changing the mode asks you first, in both directions, so a model misled by
+  something it read cannot unlock an account by itself.
+- A change already waiting on its approval page is refused if the account
+  becomes read-only before it is approved.
+- For Gmail, read-only also means no drafts, since saving a draft is a write.
+- Disconnecting and connecting an account again starts it at `ask`.
+
 ## Rate limits
 
 Approval stops one unintended write. It does not stop an assistant that has
@@ -267,7 +290,8 @@ Read these before deciding what to connect.
   ends it. Roster cannot end one sign-in by itself, because it stores none.
 - **An approval you did not read.** The prompt is the last check. Roster makes
   sure it is shown to a person and names the account; it cannot make that person
-  read it.
+  read it. Accounts you only read from can be made read-only, which removes
+  their prompt altogether.
 - **A client that approves for you.** If an MCP client answers prompts by
   itself, Roster cannot tell.
 - **What the assistant does with what it reads.** Roster passes the app's answer

@@ -48,6 +48,7 @@ import type {
   AliasKey,
   NewAccount,
   StoredAccount,
+  WriteMode,
 } from '@roster/core-domain';
 import { auditLog, connectedAccounts, type ConnectedAccount } from './schema';
 import type { RosterDb } from './client';
@@ -81,6 +82,8 @@ function toDomain(row: ConnectedAccount): StoredAccount {
     kmsKeyVersion: row.kmsKeyVersion,
     tokenVersion: row.tokenVersion,
     status: row.status as AccountStatus,
+    // The check constraint admits only these two values.
+    writeMode: row.writeMode as WriteMode,
   };
 }
 
@@ -331,6 +334,38 @@ export class PostgresAccountDirectory implements AccountDirectory {
     } catch (err) {
       throw asUniqueViolation(err) ?? err;
     }
+  }
+
+  async setWriteMode(ref: AccountRef, mode: WriteMode): Promise<void> {
+    await this.withOwner(ref.ownerId, async (tx) => {
+      const rows = await tx
+        .update(connectedAccounts)
+        .set({ writeMode: mode, updatedAt: new Date() })
+        .where(
+          and(
+            eq(connectedAccounts.id, ref.id),
+            eq(connectedAccounts.ownerId, ref.ownerId),
+            this.live,
+          ),
+        )
+        .returning({
+          id: connectedAccounts.id,
+          provider: connectedAccounts.provider,
+          alias: connectedAccounts.alias,
+        });
+
+      // The same "not found" for a missing, foreign or disconnected row.
+      const row = rows[0];
+      if (!row) throw new Error(`no account ${ref.id}`);
+      await this.audit(tx, {
+        ownerId: ref.ownerId,
+        action: 'account.write_mode_set',
+        provider: row.provider,
+        alias: row.alias,
+        connectedAccountId: ref.id,
+        detail: { writeMode: mode },
+      });
+    });
   }
 
   async disconnect(ref: AccountRef): Promise<void> {

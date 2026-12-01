@@ -45,6 +45,8 @@ No signing in and out, and the assistant never sees a token.
   refreshed automatically, and never shown to the model or written to a log.
 - **You approve every write.** Before anything is created, sent or changed,
   Roster asks you, not the model, and names the account it is about to use.
+  An account you only read from can be made read-only, and then its writes are
+  refused without asking.
 - **One install for a few people.** Each person gets their own API token and
   their own accounts, kept apart inside the database itself.
 - **Nothing leaves your server** except the calls to the apps you connected.

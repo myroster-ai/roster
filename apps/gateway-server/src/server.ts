@@ -17,6 +17,7 @@ import {
   type RequestId,
 } from '@modelcontextprotocol/sdk/types.js';
 import { AliasTakenError, type AccountService } from '@roster/accounts';
+import { isWriteMode, WRITE_MODES } from '@roster/core-domain';
 import type { ConnectorRouter } from './connector-router';
 import { assertValidAlias, type ConnectFlow } from './connect-flow';
 import type { RevokeService } from './revoke-service';
@@ -148,7 +149,9 @@ async function ownAccount(
 const MANAGEMENT_TOOLS: ManagementTool[] = [
   {
     name: 'roster_list_accounts',
-    description: 'List the aliases and providers connected for the current user.',
+    description:
+      'List the accounts connected for the current user: provider, alias, email, status, ' +
+      'and writeMode ("ask" or "read-only"; writes to a read-only account are refused).',
     inputSchema: { type: 'object', properties: {} },
     mutates: false,
     // Owner-scoped, secrets-free DTOs. Empty when no account service is wired.
@@ -340,6 +343,64 @@ const MANAGEMENT_TOOLS: ManagementTool[] = [
         ...renamed,
         renamed: true,
         next: `Use account: "${renamed.alias}" from now on.`,
+      };
+    },
+  },
+  {
+    name: 'roster_set_account_mode',
+    description:
+      'Set what Roster may do on a connected account. "read-only" refuses every write ' +
+      'to it, with no prompt, so picking it by mistake changes nothing. "ask" (the ' +
+      'default) asks before each write. Only use this when the user asks for it.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        provider: { type: 'string', description: 'Connector id, e.g. "gmail".' },
+        account: { type: 'string', description: 'Alias, e.g. "work".' },
+        mode: {
+          type: 'string',
+          enum: [...WRITE_MODES],
+          description: '"read-only" or "ask".',
+        },
+      },
+      required: ['provider', 'account', 'mode'],
+    },
+    /**
+     * Gated in both directions. Turning writes back on is the change that
+     * matters: a model misled by something it read must not be able to unlock
+     * an account on its own. Making one read-only asks too, so the person, not
+     * the model, decides which accounts they can no longer change through Roster.
+     */
+    mutates: true,
+    impact: 'CHANGE THE WRITE MODE of',
+    // The mode is checked before the prompt, so nobody is asked to approve a
+    // change that would then fail.
+    resolveTarget: async (args, ctx, deps) => {
+      if (!isWriteMode(args.mode)) {
+        throw new Error(`mode must be one of: ${WRITE_MODES.join(', ')}.`);
+      }
+      return ownAccount(args, ctx, deps);
+    },
+    handler: async (args, ctx, deps) => {
+      if (!deps.accounts) return { error: 'No account store configured.' };
+      if (!isWriteMode(args.mode)) {
+        throw new Error(`mode must be one of: ${WRITE_MODES.join(', ')}.`);
+      }
+      const set = await deps.accounts.setWriteMode(
+        {
+          // From the verified context, never from args.
+          ownerId: ctx.ownerId,
+          provider: String(args.provider ?? ''),
+          alias: String(args.account ?? ''),
+        },
+        args.mode,
+      );
+      return {
+        ...set,
+        next:
+          set.writeMode === 'read-only'
+            ? `Writes to "${set.alias}" are now refused without asking. Reading still works.`
+            : `Writes to "${set.alias}" ask the user first again.`,
       };
     },
   },

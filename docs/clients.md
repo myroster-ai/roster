@@ -234,11 +234,12 @@ Once connected, Roster offers these tools.
 
 | Tool                        | What it does                                                                                   |
 | --------------------------- | ---------------------------------------------------------------------------------------------- |
-| `roster_list_accounts`      | Lists your connected accounts: app, name, email and status.                                    |
+| `roster_list_accounts`      | Lists your connected accounts: app, name, email, status and write mode.                        |
 | `roster_list_providers`     | Lists the apps this Roster can connect.                                                        |
 | `roster_connect_account`    | Starts connecting an account. Returns a link for you to open.                                  |
 | `roster_disconnect_account` | Removes an account and revokes Roster's access at the provider. Asks you first.                |
 | `roster_rename_account`     | Gives an account a new name, for example `work` to `acme`. It stays connected. Asks you first. |
+| `roster_set_account_mode`   | Makes an account `read-only`, or back to `ask`. Asks you first, both ways.                     |
 
 **Using accounts.** Each connector adds its own tools, such as
 `linear_list_issues` or `gmail_search_threads`. Every one takes an `account`
