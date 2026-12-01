@@ -9,6 +9,8 @@ always listed under "Changed" or "Removed" with what to do about them.
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-01
+
 ### Added
 
 - `roster stdio` lists every tool over standard input and output, including
