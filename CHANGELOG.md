@@ -9,6 +9,11 @@ always listed under "Changed" or "Removed" with what to do about them.
 
 ## [Unreleased]
 
+### Added
+
+- The container image carries the label the official MCP Registry checks
+  (`io.modelcontextprotocol.server.name`). Nothing about how Roster runs changes.
+
 ## [0.2.0] - 2026-12-01
 
 Upgrading: if you connected Slack accounts, see Removed.

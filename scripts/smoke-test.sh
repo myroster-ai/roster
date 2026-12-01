@@ -52,6 +52,12 @@ user="$(docker image inspect "$IMAGE" --format '{{.Config.User}}')"
   fail "the image runs as root (User=\"$user\")"
 echo "runs as: $user"
 echo "version: $(docker run --rm "$IMAGE" version)"
+# The official MCP Registry accepts an image only when this label equals the
+# name in server.json. Checked here because the unit tests never build the image.
+registry_name="$(docker image inspect "$IMAGE" --format '{{index .Config.Labels "io.modelcontextprotocol.server.name"}}')"
+[ "$registry_name" = "io.github.myroster-ai/roster" ] ||
+  fail "MCP registry label is \"${registry_name}\", want io.github.myroster-ai/roster"
+echo "registry label: $registry_name"
 
 # ---------------------------------------------------------------------------
 step "create a token"

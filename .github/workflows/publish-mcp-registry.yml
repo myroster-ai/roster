@@ -1,0 +1,57 @@
+# Publish server.json to the official MCP Registry.
+#
+# Manual on purpose. release.yml creates the GitHub Release with the job token,
+# and a release created that way does not start another workflow, so `on:
+# release` would never run. A tag push would race the image build: the registry
+# refuses the publish until ghcr.io/myroster-ai/roster:<version> exists and
+# carries the name label. Run this after that image is up.
+#
+# Nothing here runs on a push to a branch.
+name: Publish to MCP Registry
+
+on:
+  workflow_dispatch:
+
+# The job below asks for the identity it needs. Nothing else is granted.
+permissions: {}
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      id-token: write # OIDC login to the registry, for the io.github.myroster-ai namespace
+      contents: read
+    env:
+      # The tag is part of the certificate identity checked below, so it moves
+      # only when that identity is checked again.
+      MCP_PUBLISHER_VERSION: v1.8.21
+    steps:
+      # Pinned to commits, not tags: a tag can be repointed by whoever holds the
+      # action's repository; a commit cannot. Dependabot reads the version
+      # comment and moves both together.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+
+      # The binary is signed by the registry's own release workflow. Check that
+      # signature before running it; a checksum published beside it would be
+      # written by the same person as the binary.
+      - name: Download and verify mcp-publisher
+        run: |
+          set -euo pipefail
+          archive="mcp-publisher_linux_amd64.tar.gz"
+          base="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+          curl -fsSL -o "$archive" "$base/$archive"
+          curl -fsSL -o "$archive.sigstore.json" "$base/$archive.sigstore.json"
+          cosign verify-blob --bundle "$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "$archive"
+          tar xzf "$archive" mcp-publisher
+
+      - run: ./mcp-publisher validate server.json
+      - run: ./mcp-publisher login github-oidc
+      - run: ./mcp-publisher publish server.json

@@ -108,6 +108,11 @@ COPY --from=build /repo/apps/gateway-server/node_modules ./apps/gateway-server/n
 COPY --from=build /repo/apps/gateway-server/dist/roster.mjs /repo/apps/gateway-server/dist/roster.mjs.map ./apps/gateway-server/dist/
 COPY --from=build /repo/packages/db/drizzle ./packages/db/drizzle
 COPY --from=build /repo/assets/brand ./assets/brand
+# The official MCP Registry reads this from the image config and requires it
+# to equal "name" in server.json. An image without it cannot be published as
+# io.github.myroster-ai/roster. The release workflow's own labels are a
+# different set and do not replace this one.
+LABEL io.modelcontextprotocol.server.name="io.github.myroster-ai/roster"
 # The licence travels with the image. Each dependency keeps its own licence
 # file inside node_modules.
 COPY LICENSE NOTICE ./
