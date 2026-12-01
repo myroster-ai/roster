@@ -6,7 +6,7 @@ import { site } from '@/site.config';
 export const dynamic = 'force-static';
 
 /** Every page of the site. Add a page here when you add one under app/. */
-const paths = ['/', '/how-it-works'];
+const paths = ['/', '/how-it-works', '/privacy'];
 
 export default function sitemap(): MetadataRoute.Sitemap {
   return paths.map((path) => ({ url: new URL(path, site.url).toString() }));
