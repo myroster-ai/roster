@@ -17,6 +17,16 @@ packages:
 # a hijacked release is usually noticed and pulled. A fix that genuinely cannot
 # wait goes in `minimumReleaseAgeExclude`, with a reason.
 minimumReleaseAge: 10080
+minimumReleaseAgeExclude:
+  # GHSA-ghv9-86vm-4v8m (critical, published 2026-12-01): command injection on
+  # Windows when cross-spawn runs a batch file. Fixed in 7.1.0; 7.1.1 and 7.1.2
+  # harden the same code. Roster never reaches it (the MCP SDK uses cross-spawn
+  # only in its stdio client, which Roster does not import, and the image is
+  # Linux), but scanners flag the image. 7.1.2 was checked by hand before this
+  # exemption: same sole publisher as every earlier release, built from the
+  # project's repo, changes confined to Windows escaping. Exempts only this
+  # version; remove this entry after 2026-12-06, when it is a week old.
+  - cross-spawn@7.1.2
 # Fail the install if a package's trust signals dropped since its previous
 # release — provenance gone, publisher changed — rather than accept the downgrade.
 trustPolicy: no-downgrade
@@ -30,3 +40,10 @@ blockExoticSubdeps: true
 allowBuilds:
   esbuild: false
   protobufjs: false
+
+# Pinned past a vulnerable version a dependency still asks for. Remove an entry
+# once the dependency itself requires the fixed version.
+overrides:
+  # Through @modelcontextprotocol/sdk, which asks for ^7.0.5. See
+  # minimumReleaseAgeExclude above.
+  cross-spawn: 7.1.2
