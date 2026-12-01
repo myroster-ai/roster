@@ -148,9 +148,15 @@ export class ConnectorRouter {
               });
               token = fresh.accessToken;
               // Checked again here: the account may have been made read-only
-              // while this change waited on its approval page.
+              // while this change waited on its approval page. Worded for the
+              // person reading that page, not for the model.
               if (fresh.writeMode === 'read-only') {
-                return { ok: false, detail: readOnlyReason(provider, alias) };
+                return {
+                  ok: false,
+                  detail:
+                    `"${alias}" (${provider}) was made read-only in Roster after this ` +
+                    'change was requested, so it was not made.',
+                };
               }
               const later = await this.upstream.call({
                 connectorId: resolved.def.id,

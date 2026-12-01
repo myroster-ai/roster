@@ -26,7 +26,8 @@ always listed under "Changed" or "Removed" with what to do about them.
 - The database gains a `write_mode` column on `connected_accounts`
   (`0001_account_write_mode.sql`). `migrate` adds it, as it does on every
   upgrade; nothing else to do. A read-only Gmail account cannot save drafts,
-  since a draft is a write.
+  since a draft is a write. Going back to 0.2.1 afterwards ignores the column,
+  so every account asks before writes again, read-only ones included.
 
 ## [0.2.1] - 2026-12-01
 
