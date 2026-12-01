@@ -130,7 +130,10 @@ export class RevokeService {
       supported: true,
       revoked: acknowledged && stillUsable !== true,
       stillUsable,
-      detail: this.describe(attempts, acknowledged, stillUsable),
+      detail: this.describe(attempts, acknowledged, stillUsable, {
+        name: def.displayName,
+        accessExpiresAt: tokens.accessToken ? jwtExpiry(tokens.accessToken) : null,
+      }),
     };
   }
 
@@ -170,7 +173,34 @@ export class RevokeService {
     attempts: RevokeAttempt[],
     acknowledged: boolean,
     stillUsable: boolean | null,
+    ctx: { name: string; accessExpiresAt: number | null },
   ): string {
+    // A provider can kill the grant and still be unable to recall an access
+    // token it already issued: a signed JWT is checked by its signature, not
+    // looked up, so it works until it expires. Seen live with Craft (one-hour
+    // JWTs): the refresh token was revoked (a refresh then failed with
+    // invalid_grant) while the access token kept working. That is not the
+    // "provider did nothing" case below, and telling the user to go and revoke
+    // it by hand sends them looking for something that is not there. Said only
+    // when the refresh revocation was accepted AND the expiry is known.
+    const refreshRevoked = attempts.some((a) => a.tokenType === 'refresh_token' && a.ok);
+    const now = Date.now();
+    if (
+      stillUsable === true &&
+      refreshRevoked &&
+      ctx.accessExpiresAt &&
+      ctx.accessExpiresAt > now
+    ) {
+      const minutes = Math.max(1, Math.ceil((ctx.accessExpiresAt - now) / 60_000));
+      const at = new Date(ctx.accessExpiresAt).toISOString().slice(11, 16);
+      return (
+        `Partly revoked. ${ctx.name} accepted the revocation of the refresh token, so this ` +
+        `access cannot be renewed. The current access token cannot be revoked there and ` +
+        `still works until ${at} UTC (in ${minutes} minute${minutes === 1 ? '' : 's'}), when ` +
+        `it expires. Roster has deleted its copy of both. To cut it off sooner, remove ` +
+        `Roster's access in ${ctx.name}'s settings.`
+      );
+    }
     if (stillUsable === true) {
       // Include the status codes. The first live run of this branch reported
       // only "still works", which is the alarm without the diagnosis — and the
@@ -196,5 +226,23 @@ export class RevokeService {
       `Roster deleted its copy, but the provider did not confirm revocation. ${why} ` +
       `If this token was a personal API key rather than an OAuth token, revoke it in the provider's settings.`
     );
+  }
+}
+
+/**
+ * When a JWT access token expires, in epoch milliseconds, or null when the
+ * token is not a JWT or carries no `exp`. Read only, never verified: it is used
+ * to say when a token Roster no longer holds stops working, not to trust it.
+ */
+function jwtExpiry(token: string): number | null {
+  const parts = token.split('.');
+  if (parts.length !== 3 || !parts[1]) return null;
+  try {
+    const exp = (
+      JSON.parse(Buffer.from(parts[1], 'base64url').toString('utf8')) as { exp?: unknown }
+    ).exp;
+    return typeof exp === 'number' && Number.isFinite(exp) ? exp * 1000 : null;
+  } catch {
+    return null;
   }
 }

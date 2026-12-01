@@ -112,6 +112,66 @@ describe('RevokeService', () => {
     expect(report.detail).toMatch(/HTTP 200/);
   });
 
+  describe('a JWT access token that outlives a revoked refresh token', () => {
+    // Craft, seen live: the refresh token is revoked, but its one-hour JWT
+    // access token keeps working until it expires.
+    const jwt = (expSec: number) =>
+      [
+        Buffer.from('{"alg":"ES256"}').toString('base64url'),
+        Buffer.from(JSON.stringify({ exp: expSec })).toString('base64url'),
+        'sig',
+      ].join('.');
+    const inMinutes = (m: number) => Math.floor(Date.now() / 1000) + m * 60;
+
+    /** Refresh revocation answers `refresh`, access revocation answers `access`. */
+    function byType(refresh: number, access: number): typeof fetch {
+      return (async (_url: string | URL, init?: RequestInit) =>
+        new Response(null, {
+          status: String(init?.body).includes('token_type_hint=refresh_token') ? refresh : access,
+        })) as unknown as typeof fetch;
+    }
+
+    it('says when it expires, instead of sending the user to revoke it by hand', async () => {
+      const svc = service(new FakeUpstream('works'), byType(200, 400));
+      const report = await svc.revoke('linear', {
+        accessToken: jwt(inMinutes(30)),
+        refreshToken: 'refresh-tok',
+      });
+
+      expect(report.revoked).toBe(false);
+      expect(report.stillUsable).toBe(true);
+      expect(report.detail).toMatch(/^Partly revoked\. Linear accepted/);
+      expect(report.detail).toMatch(/still works until \d\d:\d\d UTC \(in (29|30) minutes\)/);
+      expect(report.detail).not.toMatch(/WARNING/);
+    });
+
+    it('still warns when the refresh revocation was refused', async () => {
+      const svc = service(new FakeUpstream('works'), byType(400, 400));
+      const report = await svc.revoke('linear', {
+        accessToken: jwt(inMinutes(30)),
+        refreshToken: 'refresh-tok',
+      });
+      expect(report.detail).toMatch(/STILL WORKS/);
+    });
+
+    it('still warns when the expiry is unknown or already past', async () => {
+      for (const accessToken of ['opaque-tok', jwt(inMinutes(-5)), 'a.not-base64-json.c']) {
+        const svc = service(new FakeUpstream('works'), byType(200, 400));
+        const report = await svc.revoke('linear', { accessToken, refreshToken: 'refresh-tok' });
+        expect(report.detail, accessToken).toMatch(/STILL WORKS/);
+      }
+    });
+
+    it('still warns when there was no refresh token to revoke', async () => {
+      const svc = service(new FakeUpstream('works'), byType(200, 200));
+      const report = await svc.revoke('linear', {
+        accessToken: jwt(inMinutes(30)),
+        refreshToken: null,
+      });
+      expect(report.detail).toMatch(/STILL WORKS/);
+    });
+  });
+
   it('treats an upstream tool-level error as the token being dead', async () => {
     const svc = service(new FakeUpstream('rejects'), fakeFetch(200));
     const report = await svc.revoke('linear', TOKENS);
