@@ -179,26 +179,37 @@ export class RevokeService {
     // token it already issued: a signed JWT is checked by its signature, not
     // looked up, so it works until it expires. Seen live with Craft (one-hour
     // JWTs): the refresh token was revoked (a refresh then failed with
-    // invalid_grant) while the access token kept working. That is not the
-    // "provider did nothing" case below, and telling the user to go and revoke
-    // it by hand sends them looking for something that is not there. Said only
-    // when the refresh revocation was accepted AND the expiry is known.
-    const refreshRevoked = attempts.some((a) => a.tokenType === 'refresh_token' && a.ok);
+    // invalid_grant), the access token's revocation was refused, and the access
+    // token kept working. Telling the user to go and revoke it by hand sends
+    // them looking for something that is not there.
+    //
+    // A 200 is a claim, not evidence (see revoke.ts), so this is said only when
+    // the provider ACCEPTED the refresh token's revocation, REFUSED the access
+    // token's (a provider that accepted both and ignored them is the case the
+    // warning below exists for), and the access token expires within a day.
+    // Anything longer-lived keeps the warning.
+    const refresh = attempts.find((a) => a.tokenType === 'refresh_token');
+    const access = attempts.find((a) => a.tokenType === 'access_token');
     const now = Date.now();
+    const expires = ctx.accessExpiresAt;
     if (
       stillUsable === true &&
-      refreshRevoked &&
-      ctx.accessExpiresAt &&
-      ctx.accessExpiresAt > now
+      refresh?.ok === true &&
+      access !== undefined &&
+      !access.ok &&
+      expires !== null &&
+      expires > now &&
+      expires - now <= SHORT_LIVED_MS
     ) {
-      const minutes = Math.max(1, Math.ceil((ctx.accessExpiresAt - now) / 60_000));
-      const at = new Date(ctx.accessExpiresAt).toISOString().slice(11, 16);
+      const minutes = Math.max(1, Math.ceil((expires - now) / 60_000));
+      const at = new Date(expires).toISOString().slice(0, 16).replace('T', ' ');
       return (
-        `Partly revoked. ${ctx.name} accepted the revocation of the refresh token, so this ` +
-        `access cannot be renewed. The current access token cannot be revoked there and ` +
-        `still works until ${at} UTC (in ${minutes} minute${minutes === 1 ? '' : 's'}), when ` +
-        `it expires. Roster has deleted its copy of both. To cut it off sooner, remove ` +
-        `Roster's access in ${ctx.name}'s settings.`
+        `Partly revoked (refresh_token: HTTP ${refresh.status ?? 'no response'}, ` +
+        `access_token: HTTP ${access.status ?? 'no response'}). ${ctx.name} accepted the ` +
+        `revocation of the refresh token, so this access should not be renewable, but it ` +
+        `does not revoke the access token, which still works until ${at} UTC (in ${minutes} ` +
+        `minute${minutes === 1 ? '' : 's'}), when it expires. Roster has deleted its copy of ` +
+        `both. To cut it off sooner, remove Roster's access in ${ctx.name}'s settings.`
       );
     }
     if (stillUsable === true) {
@@ -228,6 +239,9 @@ export class RevokeService {
     );
   }
 }
+
+/** How soon an unrevocable access token must expire to be reported as partly revoked. */
+const SHORT_LIVED_MS = 24 * 60 * 60 * 1000;
 
 /**
  * When a JWT access token expires, in epoch milliseconds, or null when the

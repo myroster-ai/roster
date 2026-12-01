@@ -65,7 +65,6 @@ describe('ConnectTicketStore', () => {
       ownerId: 'owner-1',
       provider: 'linear',
       alias: 'work',
-      authorizeOrigin: 'https://provider.test',
     });
     // A link preview may peek any number of times; the ticket still works.
     store.peek(t);

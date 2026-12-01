@@ -107,7 +107,9 @@ space; connect each space under its own name, for example `work` and
 Craft's server takes commands rather than many separate tools. Both tools take
 one `command`, such as `search --include roadmap`, `documents list` or
 `tasks add --markdown "Call Sam"`. `--help`, or `<command> --help`, lists every
-command and its flags. The prompt for a write shows the whole command.
+command and its flags. The prompt for a write shows the command; a long command
+that chains several with `;` is refused, so that none can hide in the part a
+long prompt cuts. Send one command per call.
 
 Good to know:
 
@@ -150,7 +152,8 @@ Good to know:
   others). Roster lists the ones above; `roster_call` reaches the rest, always
   after asking.
 - Search matches keywords, so short, specific words work best.
-- Notion has no tool to delete a page. Move one to the trash in Notion.
+- Roster does not list Notion's delete (it moves pages to the trash).
+  `roster_call` reaches it as `notion-delete-pages`, always after asking.
 - Notion's access tokens last eight hours and are renewed by Roster when the
   account is used. Each renewal also replaces the refresh token, and Roster
   keeps the new one.

@@ -71,10 +71,7 @@ export interface ConnectTarget {
 }
 
 /** What the confirm page may show about a ticket: everything except the URL. */
-export type ConnectTicketView = Omit<ConnectTarget, 'authorizeUrl'> & {
-  /** Origin of the consent page, which the page's form is allowed to lead to. */
-  authorizeOrigin: string;
-};
+export type ConnectTicketView = Omit<ConnectTarget, 'authorizeUrl'>;
 
 interface Entry extends ConnectTarget {
   createdAt: number;
@@ -114,7 +111,6 @@ export class ConnectTicketStore {
       ownerId: hit.ownerId,
       provider: hit.provider,
       alias: hit.alias,
-      authorizeOrigin: new URL(hit.authorizeUrl).origin,
     };
   }
 

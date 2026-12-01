@@ -40,7 +40,10 @@ const BUILTIN_PATTERNS: SecretPattern[] = [
   { name: 'slack-rotating-access', re: /\bxoxe\.xox[a-z]-[-A-Za-z0-9]{20,}/g },
   { name: 'slack-refresh', re: /\bxoxe-[-A-Za-z0-9]{20,}/g },
   { name: 'github', re: /gh[pousr]_[A-Za-z0-9]{20,}/g },
-  { name: 'bearer', re: /\bBearer\s+[A-Za-z0-9._~+/-]{16,}=*/g },
+  // `:` included: Linear's, Cloudflare's and Notion's tokens are `uuid:…:…`,
+  // and stopping at the first colon masked only the uuid, the part that is not
+  // secret, and left the rest in the clear.
+  { name: 'bearer', re: /\bBearer\s+[A-Za-z0-9._~+/:-]{16,}=*/g },
   // A match may only START where the run of token characters starts. With `\b`
   // instead, text like `eyJ-eyJ-eyJ-…` with no dot restarts the search at every
   // `-eyJ`, and each restart scans to the end: 90 KB of it took 1.7 s, and a

@@ -38,20 +38,32 @@ describe('craft redaction', () => {
     for (const p of craftConnector.secretPatterns ?? []) expect(p.re.global).toBe(true);
   });
 
-  for (const [label, token] of [
-    ['access token (built-in jwt pattern)', ACCESS],
-    ['refresh token', REFRESH],
-  ] as const) {
-    it(`redacts the whole ${label}, exactly once`, () => {
-      const line = `upstream error for alias "studio": {"message":"bad token ${token}"}`;
+  it('redacts the whole access token, exactly once (built-in jwt pattern)', () => {
+    const line = `upstream error for alias "studio": {"message":"bad token ${ACCESS}"}`;
+    const red = redactSecrets(line);
+    expect(red).not.toContain(ACCESS);
+    expect(red).toContain('[REDACTED]');
+    const hits = scanForSecrets(ACCESS);
+    expect(hits).toHaveLength(1);
+    expect(hits[0]?.value).toBe(ACCESS);
+  });
+
+  it('redacts the refresh token wherever it is labelled as one, exactly once', () => {
+    for (const line of [
+      `{"access_token":"x","refresh_token":"${REFRESH}","expires_in":3600}`,
+      `{"refresh_token": "${REFRESH}"}`,
+      // JSON inside a JSON string, as an error body quoted in a log line.
+      `{"body":"{\\"refresh_token\\":\\"${REFRESH}\\"}"}`,
+      `grant_type=refresh_token&refresh_token=${REFRESH}&client_id=c`,
+    ]) {
       const red = redactSecrets(line);
-      expect(red).not.toContain(token);
-      expect(red).toContain('[REDACTED]');
-      const hits = scanForSecrets(token);
-      expect(hits).toHaveLength(1);
-      expect(hits[0]?.value).toBe(token);
-    });
-  }
+      expect(red, line).not.toContain(REFRESH);
+      expect(red, line).toContain('[REDACTED]');
+      const hits = scanForSecrets(line);
+      expect(hits, line).toHaveLength(1);
+      expect(hits[0]?.value).toBe(REFRESH);
+    }
+  });
 
   it('leaves ordinary text, ids and UUIDs alone', () => {
     const line =
@@ -60,8 +72,17 @@ describe('craft redaction', () => {
     expect(redactSecrets(line)).toBe(line);
   });
 
-  it('does not half-mask a longer run of letters and digits', () => {
-    const blob = fill(ALNUM, 400);
-    expect(scanForSecrets(blob)).toHaveLength(0);
+  it('leaves data of the same shape alone, in any app’s results', () => {
+    // Redaction runs over every connector's tool results. A signed link, a hex
+    // digest or a base64 blob must reach the assistant intact.
+    const hex = fill('0123456789abcdef', 192);
+    for (const text of [
+      REFRESH,
+      `https://files.example.com/a.png?sig=${hex}&exp=1`,
+      `{"data":"${fill(ALNUM, 180)}"}`,
+      fill(ALNUM, 1000),
+    ]) {
+      expect(redactSecrets(text)).toBe(text);
+    }
   });
 });

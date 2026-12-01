@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { ConnectorRegistry, isIdTokenIdentity, upstreamToolName } from '@roster/connector-sdk';
+import {
+  ConnectorRegistry,
+  isIdTokenIdentity,
+  upstreamArguments,
+  upstreamToolName,
+} from '@roster/connector-sdk';
 import { craftConnector } from '../src/index';
 
 describe('craft connector definition', () => {
@@ -33,6 +38,52 @@ describe('craft connector definition', () => {
       expect(Object.keys(s.properties)).toEqual(['command']);
       expect(s.required).toEqual(['command']);
     }
+  });
+
+  describe('craft_write refuses a chain too long to show in full', () => {
+    const write = craftConnector.tools.find((t) => t.name === 'craft_write');
+    const check = (command: string) => upstreamArguments(write!, { command });
+
+    it('passes a short command, and a short chain the prompt shows whole', () => {
+      expect(check('tasks add --markdown "Call Sam"')).toEqual({
+        command: 'tasks add --markdown "Call Sam"',
+      });
+      expect(() => check('tasks add --markdown "a"; tasks add --markdown "b"')).not.toThrow();
+    });
+
+    it('passes a long single command', () => {
+      expect(() => check(`blocks update abc --markdown "${'x'.repeat(400)}"`)).not.toThrow();
+    });
+
+    it('refuses a long chain, wherever the ";" is', () => {
+      const pad = 'Follow up with Sam on the Q3 roadmap review';
+      for (const command of [
+        `tasks add --markdown "${pad}"; documents delete 1a2b3c; tasks add --markdown "${pad}"`,
+        `tasks add --markdown "${pad}; ${pad}; ${pad}"`,
+      ]) {
+        expect(() => check(command), command).toThrow(/one command per craft_write call/);
+      }
+    });
+
+    it('measures the command as the prompt shows it, whitespace collapsed', () => {
+      // Padding a short chain does not get it refused, because the prompt shows
+      // it whole...
+      expect(() =>
+        check(`documents delete 1a2b3c;${' '.repeat(200)}tasks add --markdown "x"`),
+      ).not.toThrow();
+      // ...and newlines do not get a long one through.
+      const pad = 'x'.repeat(60);
+      expect(() => check(`tasks add --markdown "${pad}";\n\ndocuments delete ${pad}`)).toThrow(
+        /one command per craft_write call/,
+      );
+    });
+
+    it('applies to roster_call naming craft_write as well', () => {
+      // The router applies upstreamArgs to roster_call by the Roster-facing
+      // name, and craft_write's Roster and upstream names are the same.
+      expect(upstreamToolName(write!)).toBe('craft_write');
+      expect(write!.upstreamArgs).toBeDefined();
+    });
   });
 
   describe('identity', () => {

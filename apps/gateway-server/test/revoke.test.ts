@@ -140,9 +140,35 @@ describe('RevokeService', () => {
 
       expect(report.revoked).toBe(false);
       expect(report.stillUsable).toBe(true);
-      expect(report.detail).toMatch(/^Partly revoked\. Linear accepted/);
-      expect(report.detail).toMatch(/still works until \d\d:\d\d UTC \(in (29|30) minutes\)/);
+      expect(report.detail).toMatch(
+        /^Partly revoked \(refresh_token: HTTP 200, access_token: HTTP 400\)\. Linear accepted/,
+      );
+      expect(report.detail).toMatch(
+        /still works until \d{4}-\d\d-\d\d \d\d:\d\d UTC \(in (29|30) minutes\)/,
+      );
       expect(report.detail).not.toMatch(/WARNING/);
+    });
+
+    it('still warns when the provider accepted both revocations and the token works', async () => {
+      // 200 for both and a live token is a provider ignoring revocation, which
+      // is exactly what the warning is for.
+      const svc = service(new FakeUpstream('works'), byType(200, 200));
+      const report = await svc.revoke('linear', {
+        accessToken: jwt(inMinutes(30)),
+        refreshToken: 'refresh-tok',
+      });
+      expect(report.detail).toMatch(/STILL WORKS/);
+    });
+
+    it('still warns for a token that lives longer than a day, or has an absurd expiry', async () => {
+      for (const exp of [inMinutes(60 * 24 * 30), 9e12]) {
+        const svc = service(new FakeUpstream('works'), byType(200, 400));
+        const report = await svc.revoke('linear', {
+          accessToken: jwt(exp),
+          refreshToken: 'refresh-tok',
+        });
+        expect(report.detail, String(exp)).toMatch(/STILL WORKS/);
+      }
     });
 
     it('still warns when the refresh revocation was refused', async () => {

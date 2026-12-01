@@ -228,7 +228,6 @@ export const notionConnector = defineConnector({
               'replace_content',
               'insert_content',
               'apply_template',
-              'update_verification',
             ],
           },
           properties: { type: 'object', description: 'For update_properties.' },

@@ -20,6 +20,12 @@ describe('redaction / canary harness', () => {
     }
   });
 
+  it('masks a whole colon-separated token after Bearer, not only its first part', () => {
+    const token = '3c1d2e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f:Ab3dEf7hIj1lMn5p:Qr9tUv3xYz7bCd1fGh5jKl9n';
+    const red = redactSecrets(`Authorization: Bearer ${token}`);
+    expect(red).toBe('Authorization: [REDACTED]');
+  });
+
   it('redacts secrets out of a log line', () => {
     const line = `refresh failed for account with token ${CANARIES[0]} at 12:00`;
     const red = redactSecrets(line);

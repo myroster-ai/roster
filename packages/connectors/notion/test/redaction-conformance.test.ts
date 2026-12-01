@@ -53,6 +53,13 @@ describe('notion redaction', () => {
     }
   });
 
+  it('masks the whole token after Bearer, secret parts included', () => {
+    for (const token of CANARIES) {
+      const red = redactSecrets(`Authorization: Bearer ${token}`);
+      for (const part of token.split(':')) expect(red).not.toContain(part);
+    }
+  });
+
   it('leaves a bare UUID, and a UUID followed by ordinary words, alone', () => {
     for (const line of [
       `user ${UUID} connected workspace Studio`,

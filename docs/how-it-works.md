@@ -10,10 +10,10 @@ the tokens are protected, and where that protection ends.
 ┌──────────────┐   API token   ┌────────────────────┐  the account's  ┌──────────────┐
 │  MCP client  │ ────────────▶ │      gateway       │ ──── token ───▶ │ Linear MCP   │
 │ (Claude Code,│ ◀──────────── │                    │ ◀────────────── │ Cloudflare   │
-│  Cursor, …)  │    results    └─────────┬──────────┘     results     │ Gmail API    │
-└──────────────┘                         │                            └──────────────┘
-                                         │
-                                encrypted tokens only
+│  Cursor, …)  │    results    └─────────┬──────────┘     results     │ Craft        │
+└──────────────┘                         │                            │ Notion       │
+                                         │                            │ Gmail API    │
+                                encrypted tokens only                 └──────────────┘
                                          ▼
                                 ┌────────────────────┐        ┌─────────────────────┐
                                 │      Postgres      │        │ master key, held    │
