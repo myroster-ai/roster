@@ -11,7 +11,7 @@
  * imports the vault and never sees plaintext.
  */
 
-import type { AccountStatus, AliasKey } from './types';
+import type { AccountStatus, AliasKey, WriteMode } from './types';
 
 export interface StoredAccount {
   id: string;
@@ -39,6 +39,8 @@ export interface StoredAccount {
   kmsKeyVersion: string;
   tokenVersion: number;
   status: AccountStatus;
+  /** What Roster may do on this account. New accounts start at 'ask'. */
+  writeMode: WriteMode;
 }
 
 /** Fields to create a new connected account (secrets pre-encrypted). */
@@ -87,6 +89,7 @@ export interface AccountSummary {
   accountEmail: string | null;
   scopes: string[];
   status: AccountStatus;
+  writeMode: WriteMode;
 }
 
 /**
@@ -145,6 +148,12 @@ export interface AccountDirectory {
    * is the guard, as it is for `insert`.
    */
   rename(ref: AccountRef, alias: string): Promise<void>;
+  /**
+   * Set what Roster may do on a live account. Nothing else changes.
+   * Owner-scoped like every write here; a missing, foreign or disconnected
+   * row is the same "not found".
+   */
+  setWriteMode(ref: AccountRef, mode: WriteMode): Promise<void>;
 }
 
 export function toAccountSummary(a: StoredAccount): AccountSummary {
@@ -154,5 +163,6 @@ export function toAccountSummary(a: StoredAccount): AccountSummary {
     accountEmail: a.accountEmail,
     scopes: a.scopes,
     status: a.status,
+    writeMode: a.writeMode,
   };
 }

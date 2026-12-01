@@ -47,6 +47,8 @@ export const connectedAccounts = pgTable(
     refreshLeaseOwner: text('refresh_lease_owner'),
 
     status: text('status').notNull().default('active'),
+    // 'ask' or 'read-only' (0001_account_write_mode.sql). See WriteMode in core-domain.
+    writeMode: text('write_mode').notNull().default('ask'),
 
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp('updated_at', { withTimezone: true }).defaultNow().notNull(),

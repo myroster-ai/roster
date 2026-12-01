@@ -120,6 +120,12 @@ export class ConnectorRouter {
       // the email, and BEFORE anything reaches the provider. An unknown alias
       // therefore fails without ever bothering the user.
       if (mutating) {
+        // A read-only account refuses before the prompt, not after it. The
+        // point of the mode is that a wrong account pick never reaches a person
+        // who might approve it out of habit.
+        if (account.writeMode === 'read-only') {
+          return this.fail(new WriteRefusedError(readOnlyReason(provider, alias)), injectedToken);
+        }
         const confirmer = ctx.confirmWrite ?? new DenyWriteConfirmer();
         const decision = await confirmer.confirm({
           provider,
@@ -141,6 +147,11 @@ export class ConnectorRouter {
                 alias,
               });
               token = fresh.accessToken;
+              // Checked again here: the account may have been made read-only
+              // while this change waited on its approval page.
+              if (fresh.writeMode === 'read-only') {
+                return { ok: false, detail: readOnlyReason(provider, alias) };
+              }
               const later = await this.upstream.call({
                 connectorId: resolved.def.id,
                 tool: resolved.upstreamTool,
@@ -282,6 +293,20 @@ export class WriteRefusedError extends Error {
     super(`Write not performed. ${reason}`);
     this.name = 'WriteRefusedError';
   }
+}
+
+/**
+ * Why a write to a read-only account did not happen, for the model.
+ *
+ * Tells it to go back to the person rather than to change the mode: turning
+ * writes back on is the person's decision, and the tool that does it asks them.
+ */
+export function readOnlyReason(provider: string, alias: string): string {
+  return (
+    `"${alias}" (${provider}) is read-only in Roster, so nothing was changed. ` +
+    'Reading still works. Ask the user whether they meant a different account. ' +
+    'Only the user can turn writes back on for this one.'
+  );
 }
 
 /**

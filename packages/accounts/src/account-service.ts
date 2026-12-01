@@ -17,6 +17,7 @@ import {
   type AliasKey,
   type Clock,
   type StoredAccount,
+  type WriteMode,
 } from '@roster/core-domain';
 import { AccountNotFoundError, AccountUnavailableError, AliasTakenError } from './errors';
 
@@ -29,6 +30,8 @@ export interface ResolvedAccount {
   providerAccountId: string;
   accountEmail: string | null;
   scopes: string[];
+  /** Read with the token, so a write is checked against the mode as it is now. */
+  writeMode: WriteMode;
   accessToken: string;
 }
 
@@ -154,6 +157,27 @@ export class AccountService {
     return result;
   }
 
+  /**
+   * Set what Roster may do on one owner-scoped account. The connection is
+   * untouched: same tokens, nothing to approve at the provider again.
+   */
+  async setWriteMode(
+    key: AliasKey,
+    mode: WriteMode,
+  ): Promise<{ provider: string; alias: string; writeMode: WriteMode; previous: WriteMode }> {
+    const account = await this.deps.directory.findByAlias(key);
+    if (!account) throw new AccountNotFoundError(key.provider, key.alias);
+    if (account.writeMode !== mode) {
+      await this.deps.directory.setWriteMode({ id: account.id, ownerId: key.ownerId }, mode);
+    }
+    return {
+      provider: account.provider,
+      alias: account.alias,
+      writeMode: mode,
+      previous: account.writeMode,
+    };
+  }
+
   /** Resolve a fresh access token for one owner-scoped alias. */
   async getAccessToken(key: AliasKey): Promise<ResolvedAccount> {
     let account = await this.deps.directory.findByAlias(key);
@@ -178,6 +202,7 @@ export class AccountService {
       providerAccountId: account.providerAccountId,
       accountEmail: account.accountEmail,
       scopes: account.scopes,
+      writeMode: account.writeMode,
       accessToken,
     };
   }

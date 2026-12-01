@@ -15,6 +15,18 @@ always listed under "Changed" or "Removed" with what to do about them.
   Gmail, with no database and no secrets. A tool call is refused. It is how a
   directory inspects Roster, not how an assistant connects. The gateway is
   still `roster serve`.
+- Each connected account has a write mode. `read-only` refuses every write to
+  that account before anyone is asked, so an assistant that picks the wrong
+  account changes nothing. Reading still works. `ask`, the default, asks before
+  each write as before. Set it with `roster_set_account_mode`, which asks you
+  first in both directions. Existing accounts start at `ask`.
+
+### Changed
+
+- The database gains a `write_mode` column on `connected_accounts`
+  (`0001_account_write_mode.sql`). `migrate` adds it, as it does on every
+  upgrade; nothing else to do. A read-only Gmail account cannot save drafts,
+  since a draft is a write.
 
 ## [0.2.1] - 2026-12-01
 

@@ -17,6 +17,22 @@ export type AccountStatus =
   | 'reauth_required_system'
   | 'revoked';
 
+/**
+ * What Roster may do on one connected account.
+ * - `ask`: every write asks the person first. The default.
+ * - `read-only`: every write is refused before anyone is asked, so a wrong
+ *   account pick costs a refused call instead of a prompt someone might approve.
+ *
+ * There is deliberately no mode that skips the prompt.
+ */
+export type WriteMode = 'ask' | 'read-only';
+
+export const WRITE_MODES: readonly WriteMode[] = ['ask', 'read-only'];
+
+export function isWriteMode(value: unknown): value is WriteMode {
+  return typeof value === 'string' && (WRITE_MODES as readonly string[]).includes(value);
+}
+
 /** Identifies one connected account, always scoped to the owner. */
 export interface AliasKey {
   ownerId: string;

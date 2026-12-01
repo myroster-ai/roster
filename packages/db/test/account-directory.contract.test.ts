@@ -369,6 +369,51 @@ for (const impl of impls) {
       await expect(dir.rename({ id: created.id, ownerId: OWNER_A }, 'again')).rejects.toThrow();
     });
 
+    it('starts a new account at write mode "ask"', async () => {
+      const created = await dir.insert(newAccount());
+      expect(created.writeMode).toBe('ask');
+      expect(
+        (await dir.findByAlias({ ownerId: OWNER_A, provider: 'linear', alias: 'business' }))
+          ?.writeMode,
+      ).toBe('ask');
+    });
+
+    it('sets the write mode and keeps everything else', async () => {
+      const created = await dir.insert(newAccount());
+      await dir.setWriteMode({ id: created.id, ownerId: OWNER_A }, 'read-only');
+
+      const after = await dir.findByAlias({
+        ownerId: OWNER_A,
+        provider: 'linear',
+        alias: 'business',
+      });
+      expect(after).toMatchObject({
+        id: created.id,
+        writeMode: 'read-only',
+        encAccessToken: created.encAccessToken,
+        tokenVersion: created.tokenVersion,
+        status: created.status,
+      });
+
+      await dir.setWriteMode({ id: created.id, ownerId: OWNER_A }, 'ask');
+      expect((await dir.listByOwner(OWNER_A))[0]?.writeMode).toBe('ask');
+    });
+
+    it('refuses a cross-owner write mode change, and one on a disconnected account', async () => {
+      const created = await dir.insert(newAccount());
+      await expect(
+        dir.setWriteMode({ id: created.id, ownerId: OWNER_B }, 'read-only'),
+      ).rejects.toThrow();
+      expect(
+        (await dir.findByAlias({ ownerId: OWNER_A, provider: 'linear', alias: 'business' }))
+          ?.writeMode,
+      ).toBe('ask');
+      await dir.disconnect({ id: created.id, ownerId: OWNER_A });
+      await expect(
+        dir.setWriteMode({ id: created.id, ownerId: OWNER_A }, 'read-only'),
+      ).rejects.toThrow();
+    });
+
     it('refuses to disconnect twice', async () => {
       const created = await dir.insert(newAccount());
       await dir.disconnect({ id: created.id, ownerId: OWNER_A });
