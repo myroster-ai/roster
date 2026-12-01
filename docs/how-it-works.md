@@ -283,17 +283,53 @@ Read these before deciding what to connect.
 Further limits of the current version, such as running a single copy only, are
 listed in [SECURITY.md](../SECURITY.md#what-roster-does-not-protect-against).
 
+## Inspecting the tools
+
+`roster stdio` speaks MCP on standard input and standard output. It lists every
+tool this build can expose, including Gmail, and it does that with no database,
+no API token and no network. A tool call comes back as an error. The mode is
+there so a directory can read the list. It does not use an account, and it is
+not a way to run Roster.
+
+Logs go to standard error. Standard output carries the protocol only.
+
+The gateway an assistant connects to is still `roster serve`, over HTTP, with
+the configuration in [Deployment](deployment.md).
+
+A directory that builds the repository itself (Glama does, on Debian with
+Node 26) needs the bundle to see every dependency from one directory. The
+release image does that with a hoisted production install. The same hoist, on
+a normal install, is what works there. No environment variables are required.
+
+```json
+[
+  "pnpm install --frozen-lockfile --config.shamefully-hoist=true",
+  "pnpm --filter @roster/gateway-server run build"
+]
+```
+
+```json
+["node", "apps/gateway-server/dist/roster.mjs", "stdio"]
+```
+
+The `--filter` above only chooses which package to compile. The release image
+also reinstalls with `--filter` and the hoist, for production dependencies
+only, so the published image stays small. Copying that second install here
+drops the compiler the build needs. Without the hoist on the install,
+`node` cannot find packages such as `drizzle-orm` and the process never starts.
+
 ## Where things are in the code
 
-| Path                     | What it is                                            |
-| ------------------------ | ----------------------------------------------------- |
-| `apps/gateway-server`    | The gateway: sign-in, sessions, approval, rate limits |
-| `packages/connectors/*`  | One folder per app                                    |
-| `packages/connector-sdk` | What a connector is, and the registry                 |
-| `packages/vault`         | Envelope encryption, the master key and KMS           |
-| `packages/oauth`         | Discovery, PKCE, connecting accounts                  |
-| `packages/accounts`      | Connected accounts: connect, resolve, disconnect      |
-| `packages/db`            | Schema, database roles, row-level security            |
-| `packages/redaction`     | Removing secrets from text                            |
-| `packages/refresher`     | Token renewal                                         |
-| `apps/website`           | The project website                                   |
+| Path                               | What it is                                            |
+| ---------------------------------- | ----------------------------------------------------- |
+| `apps/gateway-server`              | The gateway: sign-in, sessions, approval, rate limits |
+| `apps/gateway-server/src/stdio.ts` | Tool list over stdin/stdout, for a directory          |
+| `packages/connectors/*`            | One folder per app                                    |
+| `packages/connector-sdk`           | What a connector is, and the registry                 |
+| `packages/vault`                   | Envelope encryption, the master key and KMS           |
+| `packages/oauth`                   | Discovery, PKCE, connecting accounts                  |
+| `packages/accounts`                | Connected accounts: connect, resolve, disconnect      |
+| `packages/db`                      | Schema, database roles, row-level security            |
+| `packages/redaction`               | Removing secrets from text                            |
+| `packages/refresher`               | Token renewal                                         |
+| `apps/website`                     | The project website                                   |

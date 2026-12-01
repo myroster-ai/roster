@@ -18,11 +18,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { redactSecrets, registerSecretPattern } from '@roster/redaction';
 import { ConnectorRegistry } from '@roster/connector-sdk';
-import { linearConnector } from '@roster/connector-linear';
-import { gmailConnector } from '@roster/connector-gmail';
-import { cloudflareConnector } from '@roster/connector-cloudflare';
-import { craftConnector } from '@roster/connector-craft';
-import { notionConnector } from '@roster/connector-notion';
+import { BUNDLED_CONNECTORS } from './bundled-connectors.js';
 import { AccountService, ConnectService } from '@roster/accounts';
 import {
   LocalKeyWrapper,
@@ -465,12 +461,6 @@ export async function buildDeps(
   const notes: string[] = [];
 
   const registry = new ConnectorRegistry();
-  // Linear, Cloudflare, Craft and Notion need no setup: their servers register Roster as a
-  // client themselves (RFC 7591), so they are always on.
-  registry.register(linearConnector);
-  registry.register(cloudflareConnector);
-  registry.register(craftConnector);
-  registry.register(notionConnector);
 
   // Connectors that exist but are off here. The startup log says so to whoever
   // runs Roster; this list says so to the person who asks their assistant to
@@ -492,16 +482,21 @@ export async function buildDeps(
     });
   };
 
-  // Registered only where it is configured. Gmail needs a hand-made OAuth
-  // client, and `readStaticClients` refuses to boot without one — so
-  // registering it unconditionally would stop every gateway that runs Linear
-  // alone, in exchange for a connector that cannot serve real users until
-  // Google's restricted-scope verification completes. Presence of either
-  // variable still means "configured", so a half-set pair fails loudly.
-  if (isStaticClientConfigured(env, gmailConnector.id)) {
-    registry.register(gmailConnector);
-  } else {
-    needsAnApp(gmailConnector);
+  // Linear, Cloudflare, Craft and Notion need no setup: their servers register
+  // Roster as a client themselves (RFC 7591), so they are always on. A connector
+  // that declares `clientRegistration: 'static'` (Gmail) needs a hand-made OAuth
+  // client, and `readStaticClients` refuses to boot without one — so registering
+  // it unconditionally would stop every gateway that runs Linear alone, in
+  // exchange for a connector that cannot serve real users until Google's
+  // restricted-scope verification completes. Presence of either variable still
+  // means "configured", so a half-set pair fails loudly.
+  for (const def of BUNDLED_CONNECTORS) {
+    if (def.clientRegistration === 'static') {
+      if (isStaticClientConfigured(env, def.id)) registry.register(def);
+      else needsAnApp(def);
+    } else {
+      registry.register(def);
+    }
   }
 
   // Teach redaction every registered provider's token shape BEFORE anything can

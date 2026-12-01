@@ -79,33 +79,7 @@ export class ConnectorRouter {
 
   /** MCP tool descriptors: every curated tool + the roster_call escape hatch. */
   toolDescriptors(): ToolDescriptor[] {
-    const tools: ToolDescriptor[] = [];
-    for (const def of this.registry.list()) {
-      for (const spec of def.tools) {
-        tools.push({
-          name: spec.name,
-          description: spec.description,
-          inputSchema: withAccountParam(spec.inputSchema),
-        });
-      }
-    }
-    tools.push({
-      name: ROSTER_CALL,
-      description:
-        'Escape hatch: call any tool on a connected account by name. Use for ' +
-        'tools not in the curated set.',
-      inputSchema: {
-        type: 'object',
-        properties: {
-          provider: { type: 'string', description: 'Connector id, e.g. "linear".' },
-          account: { type: 'string', description: 'Connected account alias to act as.' },
-          tool: { type: 'string', description: 'Upstream tool name to invoke.' },
-          args: { type: 'object', description: 'Arguments for the upstream tool.' },
-        },
-        required: ['provider', 'account', 'tool'],
-      },
-    });
-    return tools;
+    return connectorToolDescriptors(this.registry);
   }
 
   handles(name: string): boolean {
@@ -371,6 +345,43 @@ function requireString(args: Record<string, unknown>, key: string): string {
     throw new Error(`Missing required "${key}" argument`);
   }
   return v;
+}
+
+/**
+ * The tool list a connector registry exposes: each curated tool, plus `roster_call`.
+ *
+ * Shared with `roster stdio`. The directory command has no account service and
+ * must not grow a second copy of these definitions, or the two lists would
+ * diverge the first time a connector added a tool.
+ */
+export function connectorToolDescriptors(registry: ConnectorRegistry): ToolDescriptor[] {
+  const tools: ToolDescriptor[] = [];
+  for (const def of registry.list()) {
+    for (const spec of def.tools) {
+      tools.push({
+        name: spec.name,
+        description: spec.description,
+        inputSchema: withAccountParam(spec.inputSchema),
+      });
+    }
+  }
+  tools.push({
+    name: ROSTER_CALL,
+    description:
+      'Escape hatch: call any tool on a connected account by name. Use for ' +
+      'tools not in the curated set.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        provider: { type: 'string', description: 'Connector id, e.g. "linear".' },
+        account: { type: 'string', description: 'Connected account alias to act as.' },
+        tool: { type: 'string', description: 'Upstream tool name to invoke.' },
+        args: { type: 'object', description: 'Arguments for the upstream tool.' },
+      },
+      required: ['provider', 'account', 'tool'],
+    },
+  });
+  return tools;
 }
 
 /** Add the required `account` alias param without mutating the connector's schema. */

@@ -24,6 +24,9 @@ function harness(overrides: Partial<CliCommands> = {}) {
       calls.push('migrate');
       return 0;
     },
+    stdio: async () => {
+      calls.push('stdio');
+    },
     ...overrides,
   };
   const io = { out: (l: string) => out.push(l), err: (l: string) => err.push(l) };
@@ -42,6 +45,13 @@ describe('which command runs', () => {
     // null, not 0: an exit code here would stop the server it just started.
     expect(await h.run(['serve'])).toBeNull();
     expect(h.calls).toEqual(['serve']);
+  });
+
+  it('lists tools for "stdio" without starting the gateway, and keeps running', async () => {
+    const h = harness();
+    // null, same as serve: an exit code would stop the process a directory just attached to.
+    expect(await h.run(['stdio'])).toBeNull();
+    expect(h.calls).toEqual(['stdio']);
   });
 
   it('runs the schema step for "migrate" and returns its exit code', async () => {
@@ -72,6 +82,7 @@ describe('which command runs', () => {
     const h = harness();
     expect(await h.run([flag])).toBe(0);
     expect(h.out.join('\n')).toMatch(/Usage: roster/);
+    expect(h.out.join('\n')).toMatch(/\bstdio\b/);
     expect(h.err).toEqual([]);
   });
 
@@ -83,7 +94,7 @@ describe('which command runs', () => {
     expect(h.err.join('\n')).toMatch(/Unknown command "migrat"/);
   });
 
-  it.each(['serve', 'migrate'])('refuses stray arguments to %s', async (command) => {
+  it.each(['serve', 'migrate', 'stdio'])('refuses stray arguments to %s', async (command) => {
     const h = harness();
     expect(await h.run([command, 'now'])).toBe(2);
     expect(h.calls).toEqual([]);
@@ -115,7 +126,18 @@ describe('a failure', () => {
     expect(h.err.join('\n')).toMatch(/Roster migrate failed: permission denied/);
   });
 
-  it.each(['serve', 'migrate'] as const)(
+  it('from stdio becomes exit code 1 with a message, and does not start the gateway', async () => {
+    const h = harness({
+      stdio: async () => {
+        throw new Error('could not open stdin');
+      },
+    });
+    expect(await h.run(['stdio'])).toBe(1);
+    expect(h.calls).toEqual([]);
+    expect(h.err.join('\n')).toMatch(/Roster stdio failed to start: could not open stdin/);
+  });
+
+  it.each(['serve', 'migrate', 'stdio'] as const)(
     'from %s never prints a database password',
     async (command) => {
       const h = harness({

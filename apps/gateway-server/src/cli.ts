@@ -3,7 +3,8 @@
  *
  *     roster                 start the gateway
  *     roster migrate         create or update the database schema
- *     roster token alice     create an API token for alice
+ *     roster token alice     create an API token for one person
+ *     roster stdio           list tools over stdin/stdout, for a directory
  *
  * From a checkout the same thing is `pnpm --filter @roster/gateway-server start`
  * (and `... migrate`, `... token alice`). In the container image it is the
@@ -28,6 +29,8 @@ export interface CliIo {
 export interface CliCommands {
   serve: () => Promise<void>;
   migrate: (log: (line: string) => void, fail: (line: string) => void) => Promise<number>;
+  /** MCP over stdin/stdout. Like `serve`, it stays running. */
+  stdio: () => Promise<void>;
 }
 
 const USAGE = [
@@ -37,6 +40,9 @@ const USAGE = [
   '  migrate         Create or update the database schema. Run it as the database',
   '                  owner, before the first start and after every upgrade.',
   '  token <name>    Create an API token for one person.',
+  '  stdio           List every tool over stdin/stdout, for a directory',
+  '                  inspecting Roster. No database and no secrets; every tool',
+  '                  call is refused. Not a way to use Roster.',
   '  version         Print the version.',
   '  help            Show this message.',
   '',
@@ -51,6 +57,12 @@ const realCommands: CliCommands = {
   migrate: async (log, fail) => {
     const { runMigrate } = await import('./migrate-cli.js');
     return runMigrate({ env: process.env, schemaDir: SCHEMA_DIR, log, fail });
+  },
+  // Imported only when the command runs, same as serve: the HTTP stack, the
+  // database driver and the vault stay out of a process that is only listing tools.
+  stdio: async () => {
+    const { startStdio } = await import('./stdio.js');
+    await startStdio();
   },
 };
 
@@ -101,6 +113,17 @@ export async function runCli(
         );
       } catch (err) {
         io.err(redactSecrets(`Roster migrate failed: ${describe(err)}`));
+        return 1;
+      }
+    }
+
+    case 'stdio': {
+      if (rest.length > 0) return usageError(io, `"stdio" takes no arguments.`);
+      try {
+        await commands.stdio();
+        return null;
+      } catch (err) {
+        io.err(redactSecrets(`Roster stdio failed to start: ${describe(err)}`));
         return 1;
       }
     }
