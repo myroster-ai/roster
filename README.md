@@ -14,6 +14,7 @@
   <a href="https://github.com/myroster-ai/roster/actions/workflows/ci.yml"><img src="https://github.com/myroster-ai/roster/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/myroster-ai/roster/releases"><img src="https://img.shields.io/github/v/release/myroster-ai/roster" alt="Latest release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-Apache--2.0-blue" alt="Licence: Apache-2.0"></a>
+  <a href="https://glama.ai/mcp/servers/myroster-ai/roster"><img src="https://glama.ai/mcp/servers/myroster-ai/roster/badges/score.svg" alt="myroster-ai/roster MCP server"></a>
 </p>
 
 <p align="center">
