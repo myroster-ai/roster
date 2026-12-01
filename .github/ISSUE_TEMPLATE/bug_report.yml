@@ -58,6 +58,8 @@ body:
         - None, or not sure
         - Linear
         - Cloudflare
+        - Craft
+        - Notion
         - Gmail
   - type: input
     id: client

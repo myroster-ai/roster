@@ -21,6 +21,8 @@ import { ConnectorRegistry } from '@roster/connector-sdk';
 import { linearConnector } from '@roster/connector-linear';
 import { gmailConnector } from '@roster/connector-gmail';
 import { cloudflareConnector } from '@roster/connector-cloudflare';
+import { craftConnector } from '@roster/connector-craft';
+import { notionConnector } from '@roster/connector-notion';
 import { AccountService, ConnectService } from '@roster/accounts';
 import {
   LocalKeyWrapper,
@@ -463,10 +465,12 @@ export async function buildDeps(
   const notes: string[] = [];
 
   const registry = new ConnectorRegistry();
-  // Linear and Cloudflare need no setup: their servers register Roster as a
+  // Linear, Cloudflare, Craft and Notion need no setup: their servers register Roster as a
   // client themselves (RFC 7591), so they are always on.
   registry.register(linearConnector);
   registry.register(cloudflareConnector);
+  registry.register(craftConnector);
+  registry.register(notionConnector);
 
   // Connectors that exist but are off here. The startup log says so to whoever
   // runs Roster; this list says so to the person who asks their assistant to

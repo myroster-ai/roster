@@ -26,6 +26,14 @@ export default defineConfig({
         import.meta.dirname,
         'packages/connectors/gmail/src/index.ts',
       ),
+      '@roster/connector-craft': resolve(
+        import.meta.dirname,
+        'packages/connectors/craft/src/index.ts',
+      ),
+      '@roster/connector-notion': resolve(
+        import.meta.dirname,
+        'packages/connectors/notion/src/index.ts',
+      ),
     },
   },
   test: {

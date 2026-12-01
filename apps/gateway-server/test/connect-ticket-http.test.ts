@@ -114,14 +114,16 @@ describe('GET /connect?t=', () => {
     expect(page).not.toContain('the Roster of');
   });
 
-  it('cannot be framed, cached or leak its address, and its form may only go to us and the provider', async () => {
+  it('cannot be framed, cached or leak its address, and its form may only go to us or https', async () => {
     const res = await open(`/connect?t=${mint()}`);
     expect(res.headers.get('cache-control')).toBe('no-store');
     expect(res.headers.get('x-frame-options')).toBe('DENY');
     expect(res.headers.get('referrer-policy')).toBe('no-referrer');
     const csp = res.headers.get('content-security-policy') ?? '';
     expect(csp).toContain("frame-ancestors 'none'");
-    expect(csp).toContain("form-action 'self' https://provider.test");
+    // Not just the provider's origin: its authorize endpoint may redirect to
+    // another host, and browsers check every hop after the form.
+    expect(csp).toContain("form-action 'self' https:;");
     expect(csp).not.toContain('script-src');
   });
 

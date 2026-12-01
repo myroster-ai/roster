@@ -133,6 +133,8 @@ To use Roster from more than one machine, put it behind HTTPS:
 | ---------- | --------------------------------------------------------------- | ---------------------------------- |
 | Linear     | Read issues, teams and projects; create and comment             | None                               |
 | Cloudflare | Read and change anything in the Cloudflare API; search its docs | None                               |
+| Craft      | Search and read documents; create documents, tasks and more     | None                               |
+| Notion     | Search, read and query; create and edit pages, comment          | None                               |
 | Gmail      | Search and read mail, create drafts. Never sends                | Your own Google Cloud OAuth client |
 
 Details, limits and step-by-step setup: [docs/connectors.md](docs/connectors.md).
@@ -159,7 +161,7 @@ How each of these works, and what Roster does **not** protect against:
 
 - [Getting started](docs/getting-started.md): the quick start above, explained
 - [Connecting your assistant](docs/clients.md)
-- [Connectors](docs/connectors.md): Linear, Cloudflare, Gmail
+- [Connectors](docs/connectors.md): Linear, Cloudflare, Craft, Notion, Gmail
 - [Configuration](docs/configuration.md): every setting, API tokens, the master
   key and Cloud KMS
 - [Deployment](docs/deployment.md): HTTPS, upgrades, backups, your own Postgres
@@ -174,7 +176,7 @@ Planned, in no promised order:
 
 - Single sign-on (OIDC), so that people sign in with your identity provider
   instead of a token
-- More connectors (Notion and Atlassian are next)
+- More connectors (Atlassian is next)
 - Token refresh on a schedule, so an account you have not used for a long time
   stays connected
 - SQLite, for a single-file install
@@ -193,6 +195,6 @@ the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 [Apache License 2.0](LICENSE). Copyright 2026 The Roster Authors.
 
-Linear, Cloudflare, Gmail and the other product names are trademarks of their
+Linear, Cloudflare, Craft, Notion, Gmail and the other product names are trademarks of their
 owners. Roster is an independent project and is not affiliated with or endorsed
 by them.

@@ -361,7 +361,6 @@ describe('startForBrowser', () => {
       provider: 'fake',
       providerName: 'Fake',
       alias: 'business',
-      authorizeOrigin: ORIGIN,
     });
     expect(JSON.stringify(view)).not.toContain('state=');
     expect(flow.redeemTicket(ticket)).toBeTruthy();

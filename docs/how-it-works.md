@@ -10,10 +10,10 @@ the tokens are protected, and where that protection ends.
 ┌──────────────┐   API token   ┌────────────────────┐  the account's  ┌──────────────┐
 │  MCP client  │ ────────────▶ │      gateway       │ ──── token ───▶ │ Linear MCP   │
 │ (Claude Code,│ ◀──────────── │                    │ ◀────────────── │ Cloudflare   │
-│  Cursor, …)  │    results    └─────────┬──────────┘     results     │ Gmail API    │
-└──────────────┘                         │                            └──────────────┘
-                                         │
-                                encrypted tokens only
+│  Cursor, …)  │    results    └─────────┬──────────┘     results     │ Craft        │
+└──────────────┘                         │                            │ Notion       │
+                                         │                            │ Gmail API    │
+                                encrypted tokens only                 └──────────────┘
                                          ▼
                                 ┌────────────────────┐        ┌─────────────────────┐
                                 │      Postgres      │        │ master key, held    │
@@ -22,12 +22,12 @@ the tokens are protected, and where that protection ends.
 ```
 
 - **The gateway** is one process. It is an MCP server to your assistant, and an
-  MCP client to Linear and Cloudflare.
+  MCP client to Linear, Cloudflare, Craft and Notion.
 - **Postgres** stores the connected accounts. Tokens are stored encrypted.
 - **The master key** is what decrypts them. It lives in the gateway's
   environment, or in Google Cloud KMS, and never in the database.
 - **The apps** are reached through their own official remote MCP servers where
-  anyone can use them: Linear and Cloudflare. Gmail is the exception. Google's Gmail
+  anyone can use them: Linear, Cloudflare, Craft and Notion. Gmail is the exception. Google's Gmail
   MCP server is a preview that each Google Cloud project must be enrolled in, so
   Roster calls the regular Gmail API instead, for its six tools only.
 

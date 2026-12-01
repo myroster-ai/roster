@@ -9,6 +9,30 @@ always listed under "Changed" or "Removed" with what to do about them.
 
 ## [Unreleased]
 
+### Added
+
+- A Craft connector. One connection is one Craft space, so several spaces each
+  get their own name. `craft_read` and `craft_write` each take one Craft
+  command, such as `search --include roadmap` or `tasks add --markdown "…"`;
+  a long command that chains several with `;` is refused, so the prompt can show
+  every command it approves. No setup.
+- A Notion connector. One connection is one Notion workspace. Search, read and
+  query databases; create and edit pages and comment, each after asking. No
+  setup.
+
+### Fixed
+
+- A token of the form `uuid:…:…` (Linear, Cloudflare, Notion) after `Bearer `
+  in a log line was masked only up to its first colon, leaving the secret parts
+  readable. The whole token is masked now.
+- Connecting an app whose sign-in page hands on to a second address (Craft and
+  Notion both do) did nothing on the first click of Continue, and the second
+  click said the link had expired. The confirm page now lets the browser follow
+  those hops.
+- Disconnecting an account whose provider revokes the refresh token but cannot
+  recall a short-lived access token (Craft) now says when that access token
+  expires, instead of warning that it still works and should be revoked by hand.
+
 ### Removed
 
 - The Slack connector. Slack lets only internal apps, or apps listed in its

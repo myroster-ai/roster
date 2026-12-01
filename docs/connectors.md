@@ -9,6 +9,8 @@ provider's answer, passed through and never stored.
 | ------------------------- | -------------------------------------- | ------------------------------ |
 | [Linear](#linear)         | None                                   | Any number, from any workspace |
 | [Cloudflare](#cloudflare) | None                                   | Any number, from any login     |
+| [Craft](#craft)           | None                                   | Any number, one per space      |
+| [Notion](#notion)         | None                                   | Any number, one per workspace  |
 | [Gmail](#gmail)           | Create an OAuth client in Google Cloud | Any number (see the limits)    |
 
 Tools marked **asks first** change something, so Roster shows you a prompt
@@ -84,6 +86,75 @@ Good to know:
 - Bodies are JSON, so what needs a file upload, such as deploying a Worker, is
   not possible through Roster. Use Wrangler or the dashboard for that.
 - Cloudflare's access tokens last an hour and are renewed by Roster when the
+  account is used. Each renewal also replaces the refresh token, and Roster
+  keeps the new one.
+
+## Craft
+
+Nothing to configure. Craft's MCP server lets an app register itself, as
+Linear's does.
+
+**Connect:** ask the assistant to connect a Craft account and give it a name.
+Open the link, sign in to Craft and pick the space. One connection is one
+space; connect each space under its own name, for example `work` and
+`personal`.
+
+| Tool          | What it does                                         |            |
+| ------------- | ---------------------------------------------------- | ---------- |
+| `craft_read`  | Run one read command: search, list, get blocks…      |            |
+| `craft_write` | Run one write command: create a document, add a task | asks first |
+
+Craft's server takes commands rather than many separate tools. Both tools take
+one `command`, such as `search --include roadmap`, `documents list` or
+`tasks add --markdown "Call Sam"`. `--help`, or `<command> --help`, lists every
+command and its flags. The prompt for a write shows the command; a long command
+that chains several with `;` is refused, so that none can hide in the part a
+long prompt cuts. Send one command per call.
+
+Good to know:
+
+- Craft's own server has two more tools, a rendered preview and undo, which
+  serve Craft's own app. Roster does not list them; `roster_call` reaches them,
+  always after asking.
+- A write that would go over your Craft plan's block limit is refused by Craft,
+  and the assistant is shown Craft's reason.
+- Craft's access tokens last an hour and are renewed by Roster when the account
+  is used. Each renewal also replaces the refresh token, and Roster keeps the
+  new one.
+- On disconnect, Craft revokes the refresh token but cannot recall the access
+  token it already issued, which keeps working until it expires, within the
+  hour. Roster says so, with the time.
+
+## Notion
+
+Nothing to configure. Notion's MCP server lets an app register itself, as
+Linear's does.
+
+**Connect:** ask the assistant to connect a Notion account and give it a name.
+Open the link, sign in to Notion and pick the workspace. One connection is one
+workspace; connect each workspace under its own name.
+
+| Tool                    | What it does                                           |            |
+| ----------------------- | ------------------------------------------------------ | ---------- |
+| `notion_search`         | Search pages and databases, or people by name or email |            |
+| `notion_fetch`          | Read a page, database or data source by URL or ID      |            |
+| `notion_query_database` | Query a database with filters                          |            |
+| `notion_get_comments`   | Read the comments on a page                            |            |
+| `notion_get_users`      | List people in the workspace                           |            |
+| `notion_get_teams`      | List teamspaces                                        |            |
+| `notion_create_pages`   | Create pages, under a page or in a database            | asks first |
+| `notion_update_page`    | Change a page's properties or content                  | asks first |
+| `notion_create_comment` | Comment on a page                                      | asks first |
+
+Good to know:
+
+- Notion's server offers many more tools (calendars, Notion's own agents and
+  others). Roster lists the ones above; `roster_call` reaches the rest, always
+  after asking.
+- Search matches keywords, so short, specific words work best.
+- Roster does not list Notion's delete (it moves pages to the trash).
+  `roster_call` reaches it as `notion-delete-pages`, always after asking.
+- Notion's access tokens last eight hours and are renewed by Roster when the
   account is used. Each renewal also replaces the refresh token, and Roster
   keeps the new one.
 
@@ -209,20 +280,17 @@ offer and which of them write. See
 [CONTRIBUTING.md](../CONTRIBUTING.md#adding-or-changing-a-connector), and
 `packages/connectors/linear` for the simplest example.
 
-### Planned: Notion and Atlassian
+### Planned: Atlassian
 
-Neither is built. This is what is known, checked in November 2026 without an
-account on either:
+Not built. This is what is known, checked in November 2026 without an account:
 
-- Both providers run an official remote MCP server: `https://mcp.notion.com/mcp`
-  and `https://mcp.atlassian.com/v1/mcp`.
-- Both pass Roster's discovery and accept self-registration with PKCE, the way
-  Linear does. A connector for either should need no app of your own and no
-  settings.
-- Both refuse to list their tools without a signed-in account.
+- Atlassian runs an official remote MCP server: `https://mcp.atlassian.com/v1/mcp`.
+- It passes Roster's discovery and accepts self-registration with PKCE, the way
+  Linear does. A connector should need no app of your own and no settings.
+- It refuses to list its tools without a signed-in account.
 
 What is missing is everything that has to be read from a live account: the tool
 list, which of the tools write, the tool that identifies the account, and the
 shape of the provider's tokens, so that redaction can catch them. If you have
-an account and want one of these, that is the contribution.
+an account and want this, that is the contribution.
 `scripts/introspect-upstream.mjs` prints the tool list to start from.
