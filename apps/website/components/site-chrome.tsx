@@ -57,6 +57,7 @@ const footerGroups = [
       { label: 'Source on GitHub', href: links.repo },
       { label: 'Releases', href: links.releases },
       { label: 'Licence (Apache-2.0)', href: links.license },
+      { label: 'Privacy', href: '/privacy' },
     ],
   },
   {

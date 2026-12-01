@@ -33,6 +33,7 @@ npx serve apps/website/out
 | --------------------------- | ----------------------------------------------------- |
 | `app/page.tsx`              | The home page                                         |
 | `app/how-it-works/page.tsx` | Roster explained in plain language, and the questions |
+| `app/privacy/page.tsx`      | The privacy policy, also linked from OAuth consent    |
 | `app/not-found.tsx`         | The 404 page (`out/404.html`)                         |
 | `app/sitemap.ts`            | `sitemap.xml`. Add new pages to the list in it        |
 | `components/`               | Header and footer, the logo mark, the demo transcript |
@@ -89,9 +90,9 @@ If you deploy somewhere else, check these three things:
 
 - **Serve `404.html` with a 404 status** for unknown paths. Pages does this
   because the file exists.
-- **Serve `/how-it-works` from `how-it-works.html`.** Pages does. A host that
-  does not needs `trailingSlash: true` in `next.config.ts`, which writes
-  `how-it-works/index.html` instead.
+- **Serve `/how-it-works` from `how-it-works.html`**, and `/privacy` from
+  `privacy.html`. Pages does. A host that does not needs `trailingSlash: true`
+  in `next.config.ts`, which writes `how-it-works/index.html` instead.
 - **Send the headers in `public/_headers`.** Pages and Workers static assets
   read that file. Elsewhere, configure the same headers in the host.
 
