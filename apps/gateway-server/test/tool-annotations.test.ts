@@ -12,6 +12,7 @@ import { describe, expect, it } from 'vitest';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { BUNDLED_CONNECTORS } from '../src/bundled-connectors';
+import { connectorToolAnnotations } from '../src/connector-router';
 import { introspectionTools, createIntrospectionServer } from '../src/stdio';
 
 /** Every tool that can delete or overwrite something. Decided per tool. */
@@ -72,7 +73,13 @@ describe('tool annotations', () => {
     expect(readOnly).toEqual([...MANAGEMENT_READS].sort());
   });
 
-  it('never call a write read-only and destructive at once', () => {
+  it('describe a write that does not say as destructive, the safe guess', () => {
+    const spec = { name: 'x_write', description: '', inputSchema: {}, mutates: true };
+    expect(connectorToolAnnotations(spec).destructiveHint).toBe(true);
+    expect(connectorToolAnnotations({ ...spec, destructive: false }).destructiveHint).toBe(false);
+  });
+
+  it('leave destructiveHint off read-only tools, where it means nothing', () => {
     for (const tool of tools) {
       if (tool.annotations.readOnlyHint) {
         expect(tool.annotations.destructiveHint, tool.name).toBeUndefined();

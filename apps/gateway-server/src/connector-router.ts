@@ -25,6 +25,7 @@ import {
 } from '@roster/connector-sdk';
 import { AccountService } from '@roster/accounts';
 import { redactSecrets } from '@roster/redaction';
+import type { ToolAnnotations as McpToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 import type { RosterContext } from './server';
 import { DenyWriteConfirmer } from './write-gate';
 import { RateLimitedError, type RateLimiter } from './rate-limit';
@@ -38,12 +39,8 @@ const ROSTER_CALL = 'roster_call';
  * nothing with them: the approval prompt and read-only accounts are decided by
  * `mutates` and the account's write mode, on the server.
  */
-export interface ToolAnnotations {
-  readOnlyHint: boolean;
-  destructiveHint?: boolean;
-  idempotentHint?: boolean;
-  openWorldHint: boolean;
-}
+export type ToolAnnotations = Omit<McpToolAnnotations, 'title' | 'readOnlyHint' | 'openWorldHint'> &
+  Required<Pick<McpToolAnnotations, 'readOnlyHint' | 'openWorldHint'>>;
 
 export interface ToolDescriptor {
   name: string;
@@ -56,12 +53,15 @@ export interface ToolDescriptor {
  * Hints for a connector tool. Every one reaches an outside app, so all are
  * open-world. A write states whether it can delete or overwrite; a read has
  * nothing to state there.
+ *
+ * A write that does not say counts as destructive, which is also the MCP
+ * default: the safe guess for a client is the cautious one.
  */
 export function connectorToolAnnotations(spec: ConnectorToolSpec): ToolAnnotations {
   if (!spec.mutates) return { readOnlyHint: true, openWorldHint: true };
   return {
     readOnlyHint: false,
-    destructiveHint: spec.destructive === true,
+    destructiveHint: spec.destructive !== false,
     idempotentHint: false,
     openWorldHint: true,
   };
