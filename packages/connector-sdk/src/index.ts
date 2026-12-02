@@ -74,6 +74,15 @@ export interface ConnectorToolSpec {
    * confirmation; the forwarder never trusts the client to gate these.
    */
   mutates?: boolean;
+  /**
+   * For a write: true when it can delete or overwrite something that already
+   * exists, false when it only adds. Every write declares it (a test checks),
+   * and it becomes the tool's MCP `destructiveHint`.
+   *
+   * A hint for clients and directories only. Roster's own approval prompt and
+   * read-only accounts are driven by `mutates`, never by this.
+   */
+  destructive?: boolean;
 }
 
 export type UpstreamSpec =

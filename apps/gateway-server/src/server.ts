@@ -18,7 +18,7 @@ import {
 } from '@modelcontextprotocol/sdk/types.js';
 import { AliasTakenError, type AccountService } from '@roster/accounts';
 import { isWriteMode, WRITE_MODES } from '@roster/core-domain';
-import type { ConnectorRouter } from './connector-router';
+import type { ConnectorRouter, ToolAnnotations } from './connector-router';
 import { assertValidAlias, type ConnectFlow } from './connect-flow';
 import type { RevokeService } from './revoke-service';
 import type { ServerIdentity } from './brand';
@@ -88,6 +88,8 @@ interface ManagementTool {
   name: string;
   description: string;
   inputSchema: Record<string, unknown>;
+  /** MCP hints for clients and directories. `mutates` is what Roster enforces. */
+  annotations: ToolAnnotations;
   /**
    * Whether this tool needs human confirmation. REQUIRED, not optional —
    * that is the entire point.
@@ -153,6 +155,7 @@ const MANAGEMENT_TOOLS: ManagementTool[] = [
       'List the accounts connected for the current user: provider, alias, email, status, ' +
       'and writeMode ("ask" or "read-only"; writes to a read-only account are refused).',
     inputSchema: { type: 'object', properties: {} },
+    annotations: { readOnlyHint: true, openWorldHint: false },
     mutates: false,
     // Owner-scoped, secrets-free DTOs. Empty when no account service is wired.
     handler: async (_args, ctx, deps) =>
@@ -162,6 +165,7 @@ const MANAGEMENT_TOOLS: ManagementTool[] = [
     name: 'roster_list_providers',
     description: 'List the apps Roster can connect (the plug-and-play catalog).',
     inputSchema: { type: 'object', properties: {} },
+    annotations: { readOnlyHint: true, openWorldHint: false },
     mutates: false,
     handler: async (_args, _ctx, deps) => (deps.router ? deps.router.providers() : []),
   },
@@ -180,6 +184,14 @@ const MANAGEMENT_TOOLS: ManagementTool[] = [
         },
       },
       required: ['provider', 'alias'],
+    },
+    // Starts a connection the person finishes in their browser. It can register
+    // Roster as a client with the provider, hence open-world.
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: false,
+      openWorldHint: true,
     },
     /**
      * NOT gated, decided explicitly rather than by omission.
@@ -246,6 +258,13 @@ const MANAGEMENT_TOOLS: ManagementTool[] = [
       },
       required: ['provider', 'account'],
     },
+    // Drops the stored credential and revokes it at the provider: final.
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: false,
+      openWorldHint: true,
+    },
     /**
      * The most destructive tool Roster exposes, and at one time the only
      * unprompted one.
@@ -307,6 +326,12 @@ const MANAGEMENT_TOOLS: ManagementTool[] = [
       },
       required: ['provider', 'account', 'new_name'],
     },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
     /**
      * Gated, although nothing is lost: a rename changes which name every later
      * call, prompt and saved instruction refers to, and the person should
@@ -365,6 +390,12 @@ const MANAGEMENT_TOOLS: ManagementTool[] = [
       },
       required: ['provider', 'account', 'mode'],
     },
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: false,
+      idempotentHint: true,
+      openWorldHint: false,
+    },
     /**
      * Gated in both directions. Turning writes back on is the change that
      * matters: a model misled by something it read must not be able to unlock
@@ -418,11 +449,13 @@ export function managementToolDescriptors(): Array<{
   name: string;
   description: string;
   inputSchema: Record<string, unknown>;
+  annotations: ToolAnnotations;
 }> {
-  return MANAGEMENT_TOOLS.map(({ name, description, inputSchema }) => ({
+  return MANAGEMENT_TOOLS.map(({ name, description, inputSchema, annotations }) => ({
     name,
     description,
     inputSchema,
+    annotations,
   }));
 }
 

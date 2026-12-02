@@ -9,6 +9,13 @@ always listed under "Changed" or "Removed" with what to do about them.
 
 ## [Unreleased]
 
+### Added
+
+- Every tool carries MCP tool annotations (`readOnlyHint`, `destructiveHint`,
+  `idempotentHint`, `openWorldHint`), so clients and directories can show which
+  tools only read and which can delete. They are hints: what Roster asks you
+  about, and what a read-only account refuses, is unchanged.
+
 ## [0.3.0] - 2026-12-01
 
 ### Added

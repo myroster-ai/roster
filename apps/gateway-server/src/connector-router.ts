@@ -31,10 +31,40 @@ import { RateLimitedError, type RateLimiter } from './rate-limit';
 
 const ROSTER_CALL = 'roster_call';
 
+/**
+ * MCP tool annotations: hints a client or directory may show or act on.
+ *
+ * Hints only. They describe the tool, not the account, and Roster enforces
+ * nothing with them: the approval prompt and read-only accounts are decided by
+ * `mutates` and the account's write mode, on the server.
+ */
+export interface ToolAnnotations {
+  readOnlyHint: boolean;
+  destructiveHint?: boolean;
+  idempotentHint?: boolean;
+  openWorldHint: boolean;
+}
+
 export interface ToolDescriptor {
   name: string;
   description: string;
   inputSchema: Record<string, unknown>;
+  annotations: ToolAnnotations;
+}
+
+/**
+ * Hints for a connector tool. Every one reaches an outside app, so all are
+ * open-world. A write states whether it can delete or overwrite; a read has
+ * nothing to state there.
+ */
+export function connectorToolAnnotations(spec: ConnectorToolSpec): ToolAnnotations {
+  if (!spec.mutates) return { readOnlyHint: true, openWorldHint: true };
+  return {
+    readOnlyHint: false,
+    destructiveHint: spec.destructive === true,
+    idempotentHint: false,
+    openWorldHint: true,
+  };
 }
 
 export interface ToolResult {
@@ -393,6 +423,7 @@ export function connectorToolDescriptors(registry: ConnectorRegistry): ToolDescr
         name: spec.name,
         description: spec.description,
         inputSchema: withAccountParam(spec.inputSchema),
+        annotations: connectorToolAnnotations(spec),
       });
     }
   }
@@ -410,6 +441,14 @@ export function connectorToolDescriptors(registry: ConnectorRegistry): ToolDescr
         args: { type: 'object', description: 'Arguments for the upstream tool.' },
       },
       required: ['provider', 'account', 'tool'],
+    },
+    // It can reach any upstream tool, deleting ones included, so it is
+    // described the way it is gated: as the most dangerous thing it can do.
+    annotations: {
+      readOnlyHint: false,
+      destructiveHint: true,
+      idempotentHint: false,
+      openWorldHint: true,
     },
   });
   return tools;

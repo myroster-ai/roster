@@ -320,6 +320,17 @@ Logs go to standard error. Standard output carries the protocol only.
 The gateway an assistant connects to is still `roster serve`, over HTTP, with
 the configuration in [Deployment](deployment.md).
 
+Every tool in the list carries MCP tool annotations:
+
+- `readOnlyHint` is true exactly for the tools Roster does not ask about.
+- `destructiveHint` is true for the tools that can delete or overwrite:
+  `cloudflare_change`, `craft_write`, `notion_update_page`, `roster_call` and
+  `roster_disconnect_account`.
+- `openWorldHint` is true for every tool that talks to a connected app.
+
+They are hints for clients and directories. Roster does not rely on them: the
+approval prompt and read-only accounts are decided on the server.
+
 A directory that builds the repository itself (Glama does, on Debian with
 Node 26) needs the bundle to see every dependency from one directory. The
 release image does that with a hoisted production install. The same hoist, on

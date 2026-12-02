@@ -190,6 +190,7 @@ export const notionConnector = defineConnector({
         'Create one or more pages, each with properties (a title, or database columns) and ' +
         'Markdown content. Without a parent they are private pages.',
       mutates: true,
+      destructive: false,
       inputSchema: closed(
         {
           pages: {
@@ -217,6 +218,8 @@ export const notionConnector = defineConnector({
         '(with content), "update_content" (with content_updates: [{old_str, new_str}]) or ' +
         '"replace_content" (with new_str).',
       mutates: true,
+      // "replace_content" overwrites the page.
+      destructive: true,
       inputSchema: closed(
         {
           page_id: pageId,
@@ -259,6 +262,7 @@ export const notionConnector = defineConnector({
         'Comment on a page, on a piece of its text (selection_with_ellipsis), or reply in a ' +
         'discussion (discussion_id).',
       mutates: true,
+      destructive: false,
       inputSchema: closed(
         {
           page_id: pageId,
