@@ -9,6 +9,8 @@ always listed under "Changed" or "Removed" with what to do about them.
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-02
+
 ### Added
 
 - Every tool carries MCP tool annotations (`readOnlyHint`, `destructiveHint`,
