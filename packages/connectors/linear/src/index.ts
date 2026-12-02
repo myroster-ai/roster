@@ -179,6 +179,7 @@ export const linearConnector = defineConnector({
       upstreamName: 'save_issue',
       description: 'Create an issue in a team.',
       mutates: true,
+      destructive: false,
       inputSchema: {
         type: 'object',
         properties: {
@@ -195,6 +196,7 @@ export const linearConnector = defineConnector({
       upstreamName: 'save_comment',
       description: 'Add a comment to an issue.',
       mutates: true,
+      destructive: false,
       inputSchema: {
         type: 'object',
         properties: {

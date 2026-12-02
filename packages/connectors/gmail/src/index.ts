@@ -370,6 +370,7 @@ export const gmailConnector = defineConnector({
       // a mutation: it puts words under the account owner's name in their own
       // outbox, where the next thing that happens is a human pressing send.
       mutates: true,
+      destructive: false,
       inputSchema: {
         type: 'object',
         properties: {

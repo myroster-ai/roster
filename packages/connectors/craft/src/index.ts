@@ -149,6 +149,8 @@ export const craftConnector = defineConnector({
         'The command is shown for approval before it runs. One command per call: a long ' +
         'command containing ";" is refused.',
       mutates: true,
+      // Any Craft command, deleting ones included.
+      destructive: true,
       upstreamArgs: oneCommandWhenLong,
       inputSchema: command('The write command to run, e.g. \'tasks add --markdown "Call Sam"\'.'),
     },

@@ -71,6 +71,8 @@ const tools: ConnectorToolSpec[] = [
       'Change something through the Cloudflare API with one POST, PUT, PATCH or DELETE ' +
       'request. The person is asked to approve the method, path and body first.',
     mutates: true,
+    // DELETE is one of the methods it sends.
+    destructive: true,
     inputSchema: {
       type: 'object',
       properties: {
