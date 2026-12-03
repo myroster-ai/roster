@@ -411,15 +411,56 @@ describe('what reaches Google, and what comes back', () => {
 
   it('reports Gmail’s own error message, without the token', async () => {
     const { call } = gmail({
-      '/messages/m1': {
-        status: 404,
-        body: { error: { code: 404, message: 'Requested entity was not found.' } },
+      '/labels': {
+        status: 500,
+        body: { error: { code: 500, message: 'Backend Error' } },
       },
     });
-    const result = await call('get_message', { messageId: 'm1' });
+    const result = await call('list_labels');
     expect(result.isError).toBe(true);
-    expect(text(result)).toBe('Gmail answered 404: Requested entity was not found.');
+    expect(text(result)).toBe('Gmail answered 500: Backend Error');
     expect(text(result)).not.toContain(TOKEN);
+  });
+
+  describe('an id that is not in this mailbox', () => {
+    // The usual cause: an id found in one account, used with another. Gmail
+    // answers 404 "Requested entity was not found", which tells the assistant
+    // neither what went wrong nor what to do, so it may go and search the
+    // wrong inbox. These answers send it back to the account that found the id.
+    const notFound = {
+      status: 404,
+      body: { error: { code: 404, message: 'Requested entity was not found.' } },
+    };
+
+    it('says so for a message, and which account to use instead', async () => {
+      const { call } = gmail({ '/messages/m1': notFound });
+      const result = await call('get_message', { messageId: 'm1' });
+      expect(result.isError).toBe(true);
+      expect(text(result)).toBe(
+        'There is no message "m1" in this account\'s mailbox. A Gmail message id only ' +
+          'works with the account that found it: use the same account as the search that ' +
+          'returned it.',
+      );
+    });
+
+    it('says so for a thread', async () => {
+      const { call } = gmail({ '/threads/t9': notFound });
+      const result = await call('get_thread', { threadId: 't9' });
+      expect(result.isError).toBe(true);
+      expect(text(result)).toContain('There is no thread "t9" in this account\'s mailbox.');
+    });
+
+    it('drafts nothing for a reply to a message from another mailbox, and says why', async () => {
+      const { call, seen } = gmail({ '/messages/m1': notFound });
+      const result = await call('create_draft', {
+        to: ['bo@example.com'],
+        body: 'x',
+        replyToMessageId: 'm1',
+      });
+      expect(result.isError).toBe(true);
+      expect(text(result)).toMatch(/^Nothing was drafted\. There is no message "m1"/);
+      expect(seen.some((r) => r.url.pathname.endsWith('/drafts'))).toBe(false);
+    });
   });
 
   it('asks for a reconnect when Gmail refuses the token', async () => {

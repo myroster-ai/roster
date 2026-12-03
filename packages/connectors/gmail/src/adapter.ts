@@ -48,6 +48,21 @@ type Args = Record<string, unknown>;
 /** A refusal or failure to hand back to the model as a tool error. */
 class ToolProblem extends Error {}
 
+/**
+ * What to say when an id is not in the mailbox of the account it was used with.
+ *
+ * The usual cause is an id carried over from another account: Gmail ids belong
+ * to one mailbox. The adapter is not told the account's name, so the wording
+ * points the assistant back to its own earlier call instead.
+ */
+function notInMailbox(kind: 'message' | 'thread', id: string): string {
+  return (
+    `There is no ${kind} "${id}" in this account's mailbox. A Gmail ${kind} id only ` +
+    'works with the account that found it: use the same account as the search that ' +
+    'returned it.'
+  );
+}
+
 interface GmailHeader {
   name: string;
   value: string;
@@ -90,7 +105,17 @@ type Detail = 'METADATA_ONLY' | 'MINIMAL' | 'FULL_CONTENT';
 export function createGmailAdapter(
   fetchImpl: Fetch = (url, init) => fetch(url, init),
 ): UpstreamCaller {
-  async function api<T>(token: string, path: string, init: RequestInit = {}): Promise<T> {
+  /**
+   * One Gmail API request. `notFound` is what to say when Gmail answers 404,
+   * for a request that names an id: Google's own wording ("Requested entity was
+   * not found") does not tell the assistant what went wrong or what to do.
+   */
+  async function api<T>(
+    token: string,
+    path: string,
+    init: RequestInit = {},
+    notFound?: string,
+  ): Promise<T> {
     const res = await fetchImpl(`${API}${path}`, {
       ...init,
       headers: {
@@ -101,6 +126,7 @@ export function createGmailAdapter(
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     if (res.ok) return (await res.json()) as T;
+    if (res.status === 404 && notFound) throw new ToolProblem(notFound);
     // Google's error bodies carry a message and a status, never the token.
     const body = (await res.json().catch(() => ({}))) as { error?: { message?: unknown } };
     const message = typeof body.error?.message === 'string' ? body.error.message : '';
@@ -112,7 +138,12 @@ export function createGmailAdapter(
   }
 
   const getMessage = (token: string, id: string, detail: Detail) =>
-    api<GmailMessage>(token, `/messages/${id}?${formatQuery(detail)}`);
+    api<GmailMessage>(
+      token,
+      `/messages/${id}?${formatQuery(detail)}`,
+      {},
+      notInMailbox('message', id),
+    );
 
   async function searchThreads(token: string, args: Args) {
     const view = oneOf(args.view, ['THREAD_VIEW_MINIMAL', 'THREAD_VIEW_METADATA_ONLY'], 'view');
@@ -154,6 +185,8 @@ export function createGmailAdapter(
     const thread = await api<{ id: string; messages?: GmailMessage[] }>(
       token,
       `/threads/${id}?${formatQuery(detail)}`,
+      {},
+      notInMailbox('thread', id),
     );
     return { id: thread.id, messages: (thread.messages ?? []).map((m) => viewOf(m, detail)) };
   }
@@ -213,10 +246,13 @@ export function createGmailAdapter(
     const replyTo = args.replyToMessageId;
     if (replyTo !== undefined) {
       // Threading needs the original's Message-ID, and a reply keeps its subject.
+      const replyToId = checkedId(replyTo, 'replyToMessageId');
       const original = await api<GmailMessage>(
         token,
-        `/messages/${checkedId(replyTo, 'replyToMessageId')}?format=metadata` +
+        `/messages/${replyToId}?format=metadata` +
           '&metadataHeaders=Message-ID&metadataHeaders=References&metadataHeaders=Subject',
+        {},
+        `Nothing was drafted. ${notInMailbox('message', replyToId)}`,
       );
       threadId = original.threadId;
       const messageId = header(original.payload, 'Message-ID');
