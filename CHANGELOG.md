@@ -9,6 +9,14 @@ always listed under "Changed" or "Removed" with what to do about them.
 
 ## [Unreleased]
 
+### Changed
+
+- Gmail: a message or thread id that is not in the account's mailbox now says
+  so, and tells the assistant to use the account whose search returned it,
+  instead of passing on Gmail's "Requested entity was not found". A reply to
+  such a message says nothing was drafted. The usual cause is an id found in
+  one account and used with another.
+
 ## [0.3.1] - 2026-12-02
 
 ### Added
