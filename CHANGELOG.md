@@ -9,6 +9,8 @@ always listed under "Changed" or "Removed" with what to do about them.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-03
+
 ### Added
 
 - ClickUp connector, on ClickUp's official MCP server. Nothing to configure:
