@@ -99,18 +99,17 @@ export const clickupConnector = defineConnector({
     args: {},
     extract: (result: unknown) => {
       const r = result as { id?: unknown; email?: unknown; username?: unknown } | null;
-      const id = r?.id;
-      if (
-        !(typeof id === 'number' && Number.isSafeInteger(id)) &&
-        !(typeof id === 'string' && /^\d+$/.test(id))
-      ) {
+      // A positive whole number, which ClickUp sends as a number. Digits in a
+      // string are taken too, so a change of JSON type cannot strand accounts.
+      const id = typeof r?.id === 'number' && Number.isSafeInteger(r.id) ? String(r.id) : r?.id;
+      if (typeof id !== 'string' || !/^[1-9]\d*$/.test(id)) {
         throw new Error('ClickUp get_user returned no user id');
       }
       return {
         // A ClickUp user id is global: one login, whichever workspaces this
         // connection covers. So one login is one Roster account; two logins
         // (a work and a personal one) can be connected under two names.
-        providerAccountId: String(id),
+        providerAccountId: id,
         accountEmail: typeof r?.email === 'string' ? r.email : null,
         label: typeof r?.username === 'string' ? r.username : undefined,
       };

@@ -88,10 +88,19 @@ describe('clickup redaction', () => {
     }
   });
 
-  it('stays fast on hostile text', () => {
-    const hostile = '-eyJ'.repeat(25_000);
-    const t0 = performance.now();
-    redactSecrets(hostile);
-    expect(performance.now() - t0).toBeLessThan(500);
+  it('stays fast on text built to make this pattern backtrack', () => {
+    // Each shape almost matches: a header and an empty key part with no IV, a
+    // run that never reaches its dots, and token-looking runs that start
+    // mid-run, where the pattern may not begin.
+    for (const crafted of [
+      `${'eyJaaaaaaaaaaaa..'.repeat(6_000)}`,
+      `eyJ${'a'.repeat(100_000)}`,
+      `.${'eyJaaaaaaaaaaaa..aaaaaaaaaaaaa.'.repeat(3_000)}`,
+      '-eyJ'.repeat(25_000),
+    ]) {
+      const started = performance.now();
+      redactSecrets(crafted);
+      expect(performance.now() - started).toBeLessThan(100);
+    }
   });
 });

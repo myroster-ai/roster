@@ -80,7 +80,17 @@ describe('clickup connector definition', () => {
     });
 
     it('refuses an answer without a usable user id', () => {
-      for (const bad of [{}, { id: null }, { id: '' }, { id: 'abc' }, { id: 1.5 }, null]) {
+      for (const bad of [
+        {},
+        { id: null },
+        { id: '' },
+        { id: 'abc' },
+        { id: 1.5 },
+        { id: 0 },
+        { id: -5 },
+        { id: '007' },
+        null,
+      ]) {
         expect(() => spec.extract(bad), JSON.stringify(bad)).toThrow(/no user id/);
       }
     });
