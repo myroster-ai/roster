@@ -60,6 +60,7 @@ body:
         - Cloudflare
         - Craft
         - Notion
+        - ClickUp
         - Gmail
   - type: input
     id: client

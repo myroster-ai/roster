@@ -17,6 +17,7 @@ import { introspectionTools, createIntrospectionServer } from '../src/stdio';
 
 /** Every tool that can delete or overwrite something. Decided per tool. */
 const DESTRUCTIVE = [
+  'clickup_update_task',
   'cloudflare_change',
   'craft_write',
   'notion_update_page',

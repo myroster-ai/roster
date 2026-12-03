@@ -16,6 +16,7 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
     "@roster/accounts": "workspace:*",
+    "@roster/connector-clickup": "workspace:*",
     "@roster/connector-cloudflare": "workspace:*",
     "@roster/connector-craft": "workspace:*",
     "@roster/connector-gmail": "workspace:*",

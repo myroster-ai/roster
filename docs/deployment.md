@@ -410,8 +410,8 @@ the roadmap.
 carry on; nothing stored is lost.
 
 **Roster needs to reach the providers.** Outbound HTTPS to the apps you connect
-(`mcp.linear.app`, `mcp.cloudflare.com`, `mcp.craft.do`, `mcp.notion.com`, `gmail.googleapis.com`,
-`accounts.google.com`, `oauth2.googleapis.com`, `www.googleapis.com`), and to
+(`mcp.linear.app`, `mcp.cloudflare.com`, `mcp.craft.do`, `mcp.notion.com`, `mcp.clickup.com`,
+`gmail.googleapis.com`, `accounts.google.com`, `oauth2.googleapis.com`, `www.googleapis.com`), and to
 Google Cloud KMS if you use it. It makes no other outbound connections: there is no telemetry and no
 update check.
 

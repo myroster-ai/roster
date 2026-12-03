@@ -11,6 +11,7 @@
  * One array, so those two lists cannot drift.
  */
 
+import { clickupConnector } from '@roster/connector-clickup';
 import { cloudflareConnector } from '@roster/connector-cloudflare';
 import { craftConnector } from '@roster/connector-craft';
 import { gmailConnector } from '@roster/connector-gmail';
@@ -23,5 +24,6 @@ export const BUNDLED_CONNECTORS: readonly ConnectorDefinition[] = [
   cloudflareConnector,
   craftConnector,
   notionConnector,
+  clickupConnector,
   gmailConnector,
 ];

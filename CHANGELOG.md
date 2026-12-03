@@ -9,6 +9,15 @@ always listed under "Changed" or "Removed" with what to do about them.
 
 ## [Unreleased]
 
+### Added
+
+- ClickUp connector, on ClickUp's official MCP server. Nothing to configure:
+  Roster registers itself. Search and read tasks, lists and docs; create and
+  update tasks and comment, each after asking. One connection is one ClickUp
+  login, covering the workspaces chosen at sign-in. ClickUp offers no way to
+  revoke access from an app, so disconnecting deletes Roster's copy of the
+  token and the app is removed in ClickUp's settings.
+
 ### Changed
 
 - Gmail: a message or thread id that is not in the account's mailbox now says

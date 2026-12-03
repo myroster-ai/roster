@@ -11,6 +11,7 @@ provider's answer, passed through and never stored.
 | [Cloudflare](#cloudflare) | None                                   | Any number, from any login     |
 | [Craft](#craft)           | None                                   | Any number, one per space      |
 | [Notion](#notion)         | None                                   | Any number, one per workspace  |
+| [ClickUp](#clickup)       | None                                   | Any number, one per login      |
 | [Gmail](#gmail)           | Create an OAuth client in Google Cloud | Any number (see the limits)    |
 
 Tools marked **asks first** change something, so Roster shows you a prompt
@@ -157,6 +158,46 @@ Good to know:
 - Notion's access tokens last eight hours and are renewed by Roster when the
   account is used. Each renewal also replaces the refresh token, and Roster
   keeps the new one.
+
+## ClickUp
+
+Nothing to configure. ClickUp's MCP server lets an app register itself, as
+Linear's does.
+
+**Connect:** ask the assistant to connect a ClickUp account and give it a name.
+Open the link, sign in to ClickUp and choose the workspaces Roster may use. One
+connection is one ClickUp login. To keep two logins apart, a work one and a
+personal one, connect each under its own name.
+
+| Tool                              | What it does                                          |            |
+| --------------------------------- | ----------------------------------------------------- | ---------- |
+| `clickup_search`                  | Search tasks, docs, chats and more by keyword         |            |
+| `clickup_filter_tasks`            | List tasks by list, status, assignee, tag or due date |            |
+| `clickup_get_task`                | Read a task                                           |            |
+| `clickup_get_task_comments`       | Read the comments on a task                           |            |
+| `clickup_get_workspace_hierarchy` | List spaces, folders and lists                        |            |
+| `clickup_get_list`                | Read a list by ID or name                             |            |
+| `clickup_list_document_pages`     | List the pages of a doc                               |            |
+| `clickup_get_document_pages`      | Read pages of a doc                                   |            |
+| `clickup_find_member_by_name`     | Find a member by name or email                        |            |
+| `clickup_get_user`                | Who the account is, and the time in its timezone      |            |
+| `clickup_create_task`             | Create a task in a list                               | asks first |
+| `clickup_update_task`             | Change a task                                         | asks first |
+| `clickup_create_comment`          | Comment on a task, list or view                       | asks first |
+
+Good to know:
+
+- ClickUp's server offers many more tools (chat, time tracking, deletes and a
+  bulk operator). Roster lists the ones above; `roster_call` reaches the rest,
+  always after asking.
+- If one login covers several workspaces, the assistant names one with
+  `workspace_id`, and the approval prompt shows it. A workspace you did not
+  choose at sign-in is refused by ClickUp.
+- The same ClickUp login cannot be connected twice under two names.
+- ClickUp's tokens do not expire, so there is nothing to renew.
+- ClickUp offers no way for an app to revoke its own access. Disconnecting
+  deletes Roster's copy of the token; to end the access at ClickUp too, remove
+  the app in ClickUp's settings.
 
 ## Gmail
 
