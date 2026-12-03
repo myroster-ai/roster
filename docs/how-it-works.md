@@ -12,6 +12,7 @@ the tokens are protected, and where that protection ends.
 │ (Claude Code,│ ◀──────────── │                    │ ◀────────────── │ Cloudflare   │
 │  Cursor, …)  │    results    └─────────┬──────────┘     results     │ Craft        │
 └──────────────┘                         │                            │ Notion       │
+                                         │                            │ ClickUp      │
                                          │                            │ Gmail API    │
                                 encrypted tokens only                 └──────────────┘
                                          ▼
@@ -22,12 +23,12 @@ the tokens are protected, and where that protection ends.
 ```
 
 - **The gateway** is one process. It is an MCP server to your assistant, and an
-  MCP client to Linear, Cloudflare, Craft and Notion.
+  MCP client to Linear, Cloudflare, Craft, Notion and ClickUp.
 - **Postgres** stores the connected accounts. Tokens are stored encrypted.
 - **The master key** is what decrypts them. It lives in the gateway's
   environment, or in Google Cloud KMS, and never in the database.
 - **The apps** are reached through their own official remote MCP servers where
-  anyone can use them: Linear, Cloudflare, Craft and Notion. Gmail is the exception. Google's Gmail
+  anyone can use them: Linear, Cloudflare, Craft, Notion and ClickUp. Gmail is the exception. Google's Gmail
   MCP server is a preview that each Google Cloud project must be enrolled in, so
   Roster calls the regular Gmail API instead, for its six tools only.
 
@@ -324,8 +325,8 @@ Every tool in the list carries MCP tool annotations:
 
 - `readOnlyHint` is true exactly for the tools Roster does not ask about.
 - `destructiveHint` is true for the tools that can delete or overwrite:
-  `cloudflare_change`, `craft_write`, `notion_update_page`, `roster_call` and
-  `roster_disconnect_account`.
+  `clickup_update_task`, `cloudflare_change`, `craft_write`, `notion_update_page`,
+  `roster_call` and `roster_disconnect_account`.
 - `openWorldHint` is true for every tool that talks to a connected app.
 
 They are hints for clients and directories. Roster does not rely on them: the

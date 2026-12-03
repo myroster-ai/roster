@@ -30,6 +30,10 @@ export default defineConfig({
         import.meta.dirname,
         'packages/connectors/craft/src/index.ts',
       ),
+      '@roster/connector-clickup': resolve(
+        import.meta.dirname,
+        'packages/connectors/clickup/src/index.ts',
+      ),
       '@roster/connector-notion': resolve(
         import.meta.dirname,
         'packages/connectors/notion/src/index.ts',

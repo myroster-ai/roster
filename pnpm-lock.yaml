@@ -38,6 +38,9 @@ importers:
       '@roster/accounts':
         specifier: workspace:*
         version: link:../../packages/accounts
+      '@roster/connector-clickup':
+        specifier: workspace:*
+        version: link:../../packages/connectors/clickup
       '@roster/connector-cloudflare':
         specifier: workspace:*
         version: link:../../packages/connectors/cloudflare
@@ -146,6 +149,19 @@ importers:
 
   packages/connector-sdk:
     devDependencies:
+      typescript:
+        specifier: ^5.6.3
+        version: 5.9.3
+
+  packages/connectors/clickup:
+    dependencies:
+      '@roster/connector-sdk':
+        specifier: workspace:*
+        version: link:../../connector-sdk
+    devDependencies:
+      '@roster/redaction':
+        specifier: workspace:*
+        version: link:../../redaction
       typescript:
         specifier: ^5.6.3
         version: 5.9.3
