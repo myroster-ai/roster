@@ -262,6 +262,13 @@ const connectors = [
     tools: 9,
   },
   {
+    name: 'ClickUp',
+    status: 'Ready',
+    body: 'Tasks, lists, docs and comments, one login per name.',
+    note: 'Nothing to set up.',
+    tools: 13,
+  },
+  {
     name: 'Gmail',
     status: 'Ready',
     body: 'Read and draft. It cannot send or delete.',
