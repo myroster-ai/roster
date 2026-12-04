@@ -248,12 +248,14 @@ roster_set_account_mode  provider: linear · account: work · mode: trusted
 ```
 
 That asks you once, in words that say what it does ("set the WRITE MODE to
-TRUSTED, so changes go through WITHOUT ASKING"). From then on the account's own
-write tools, such as `linear_update_issue` or `linear_create_document`, run
-without a prompt, until you set the mode back to `ask`.
+TRUSTED, so changes AND DELETES go through WITHOUT ASKING"). From then on the
+account's own write tools, such as `linear_update_issue` or
+`linear_create_document`, run without a prompt, until you set the mode back to
+`ask`. That includes the deletes a connector lists, such as
+`linear_delete_comment`.
 
 - `roster_call` still asks on a trusted account. It reaches any tool the app
-  has, deletes included, and Roster cannot tell what an unlisted tool does.
+  has, and Roster cannot tell what an unlisted tool does.
 - Renaming, disconnecting and changing the mode of any account still ask, so a
   model cannot trust another account, or keep this one trusted, by itself.
 - Arguments are still checked: a write that leaves out a required argument or

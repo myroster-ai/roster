@@ -26,8 +26,16 @@ always listed under "Changed" or "Removed" with what to do about them.
 
 ### Changed
 
-- Linear's own server has no delete for issues, projects, documents or
-  milestones; the docs now say so instead of pointing at `roster_call`.
+- A trusted account now also runs its connector's listed deletes without
+  asking: on Linear, deleting a comment or a project update, and removing an
+  attachment. The prompt that turns trust on now says "changes AND DELETES".
+  To keep deletes asking, set the account back to `ask`.
+
+### Fixed
+
+- The Linear docs said `roster_call` reaches deletes of issues and documents.
+  Linear's own server has no delete for issues, projects, documents or
+  milestones; the docs now say to do those in Linear.
 
 ## [0.6.0] - 2026-12-04
 
