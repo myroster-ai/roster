@@ -114,7 +114,7 @@ export const chatTools: ConnectorToolSpec[] = [
         },
         user_ids: {
           description:
-            'Numeric user IDs (1-15) of the people to message directly, instead of channel_id.',
+            "Numeric user IDs (1-15) of the people to message directly, instead of channel_id. Get them from clickup_find_member_by_name or clickup_resolve_assignees. Opens the 1:1 or group direct message with exactly these people, or reuses the existing one. The response's channel_id is that direct message: pass it as channel_id for follow-up messages. Cannot be combined with channel_id or parent_message_id.",
           minItems: 1,
           maxItems: 15,
           type: 'array',
@@ -125,7 +125,8 @@ export const chatTools: ConnectorToolSpec[] = [
         },
         content: {
           type: 'string',
-          description: 'Message content to send (supports markdown).',
+          description:
+            'Message content to send (supports markdown). To @mention a person, write [@Name](#user_mention#<user_id>) inline with their numeric user id from clickup_find_member_by_name or clickup_resolve_assignees; plain @Name text stays text and notifies nobody. A GitHub pull request URL written bare or as [url](url) shows as a live pull request chip; [title](url) stays a titled link. To attach a file, first call clickup_request_attachment_upload for this channel or thread and upload it; then reference it inline as [title](#attachment#<attachment_id>), or ![title](#attachment#<attachment_id>) to show an image. An id already uploaded elsewhere in this workspace can be referenced too, without a new upload; an upload that is never referenced is not shown anywhere. External image or file URLs are not supported: upload the file first and reference it as above.',
         },
         parent_message_id: {
           description: 'ID of the parent message to reply to.',
@@ -191,7 +192,8 @@ export const chatTools: ConnectorToolSpec[] = [
           description: 'ID of the message or reply to edit.',
         },
         content: {
-          description: 'The full new message in Markdown.',
+          description:
+            'The full new message in Markdown. To @mention a person, write [@Name](#user_mention#<user_id>) inline with their numeric user id from clickup_find_member_by_name or clickup_resolve_assignees; plain @Name text stays text and notifies nobody. A GitHub pull request URL written bare or as [url](url) shows as a live pull request chip; [title](url) stays a titled link. Keep the file links and images from the read as they are. To add a file, upload it with clickup_request_attachment_upload and reference it as [title](#attachment#<attachment_id>) or ![title](#attachment#<attachment_id>).',
           type: 'string',
           minLength: 1,
         },

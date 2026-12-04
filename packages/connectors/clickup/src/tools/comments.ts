@@ -43,7 +43,8 @@ export const commentsTools: ConnectorToolSpec[] = [
         comment_text: {
           type: 'string',
           maxLength: 40000,
-          description: 'New comment content that replaces the existing text.',
+          description:
+            'New comment content that replaces the existing text. Cannot be empty or whitespace-only. Supports Markdown formatting. To @mention a user, write [@Name](#user_mention#user_id) inline — user_id MUST be a numeric ClickUp user id from clickup_resolve_assignees. A GitHub pull request URL written bare or as [url](url) shows as a live pull request chip; [title](url) stays a titled link. External image URLs are not shown as images; send the URL as a plain link.',
         },
         resolved: {
           type: 'boolean',

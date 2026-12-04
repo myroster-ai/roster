@@ -354,9 +354,7 @@ export function createGmailAdapter(
       );
     }
     const message = await getMessage(token, messageId, 'FULL_CONTENT');
-    let part: GmailPart | undefined;
-    if (message.payload)
-      walk(message.payload, (p) => (p.partId === partId ? (part = p) : undefined));
+    const part = message.payload ? findPart(message.payload, partId) : undefined;
     if (!part?.filename) {
       throw new ToolProblem(`Message "${messageId}" has no attachment at partId "${partId}".`);
     }
@@ -562,6 +560,15 @@ function attachmentsOf(root: GmailPart): NonNullable<MessageView['attachments']>
         ...(part.partId ? { partId: part.partId } : {}),
       });
     }
+  });
+  return found;
+}
+
+/** The part at a position such as `1.2`, if the message has one. */
+function findPart(root: GmailPart, partId: string): GmailPart | undefined {
+  let found: GmailPart | undefined;
+  walk(root, (part) => {
+    if (found === undefined && part.partId === partId) found = part;
   });
   return found;
 }

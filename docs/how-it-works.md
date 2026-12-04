@@ -30,7 +30,7 @@ the tokens are protected, and where that protection ends.
 - **The apps** are reached through their own official remote MCP servers where
   anyone can use them: Linear, Cloudflare, Craft, Notion and ClickUp. Gmail is the exception. Google's Gmail
   MCP server is a preview that each Google Cloud project must be enrolled in, so
-  Roster calls the regular Gmail API instead, for its six tools only.
+  Roster calls the regular Gmail API instead, for its nine tools only.
 
 There is nothing else: no hosted service, no account with us, no telemetry.
 

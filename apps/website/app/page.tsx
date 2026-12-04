@@ -166,7 +166,8 @@ function Writes() {
           </h2>
           <p className="mt-6 max-w-md text-lg leading-relaxed text-ink/75">
             Before every write, you see the account and exactly what will be written. Decline, or no
-            answer, means no.
+            answer, means no. An account your agents work in can be trusted once instead, until you
+            take it back.
           </p>
         </div>
         <ApprovalPrompt />
