@@ -70,7 +70,11 @@ export interface ConnectTarget {
   alias: string;
   /** The flow's `state`, which names the browser's connect cookie. */
   state: string;
-  /** That cookie's value. Handed only to the browser that redeems the ticket. */
+  /**
+   * That cookie's value. Handed only to the browser that redeems the ticket,
+   * and kept in plain here until then, because that browser needs it; the
+   * pending authorization keeps only its digest. Redeeming drops the ticket.
+   */
   browserNonce: string;
 }
 

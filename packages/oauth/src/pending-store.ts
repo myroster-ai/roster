@@ -32,7 +32,7 @@ export class PendingAuthorizationStore {
 
   constructor(
     private readonly clock: Clock,
-    private readonly ttlMs: number = DEFAULT_TTL_MS,
+    readonly ttlMs: number = DEFAULT_TTL_MS,
   ) {}
 
   put(pending: PendingAuthorization): void {

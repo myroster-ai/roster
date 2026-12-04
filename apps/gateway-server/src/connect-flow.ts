@@ -335,7 +335,7 @@ export class ConnectFlow {
    * What the confirm page shows for a ticket, without using it up. The
    * provider is given by its display name, which is what a person recognises.
    */
-  previewTicket(ticket: string): (ConnectTicketView & { providerName: string }) | undefined {
+  previewTicket(ticket: string): PendingConnectionView | undefined {
     const view = this.tickets.peek(ticket);
     if (!view) return undefined;
     return { ...view, providerName: this.deps.registry.get(view.provider).displayName };
@@ -349,6 +349,11 @@ export class ConnectFlow {
   /** Origin of the public base URL: the only site the confirm page's form may post from. */
   get publicOrigin(): string {
     return new URL(this.deps.baseUrl).origin;
+  }
+
+  /** How long a started connection can be finished, so its cookie lasts as long. */
+  get pendingTtlMs(): number {
+    return this.deps.pending.ttlMs;
   }
 
   async start(args: { ownerId: string; provider: string; alias: string }): Promise<StartResult> {

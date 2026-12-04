@@ -36,6 +36,8 @@ const tickets = new ConnectTicketStore(clock, TTL);
 let http: HttpServer;
 const completions: Array<Record<string, unknown>> = [];
 let base: string;
+/** Set to serve as if this Roster were behind https. */
+let httpsOrigin: string | undefined;
 
 /**
  * Only the ticket half of ConnectFlow is exercised here; the OAuth machinery
@@ -77,8 +79,9 @@ const flow = {
     };
   },
   get publicOrigin() {
-    return base;
+    return httpsOrigin ?? base;
   },
+  pendingTtlMs: 600_000,
 } as unknown as ConnectFlow;
 
 /** What the token resolver does when a browser arrives with no header. */
@@ -311,6 +314,38 @@ describe('the callback, bound to the browser that started it', () => {
     expect(res.headers.get('content-security-policy')).toContain("form-action 'self'");
     expect(completions).toHaveLength(1);
     expect(completions[0]?.confirmedByPerson).toBeUndefined();
+  });
+
+  it('posts the confirmation to the provider of the connection, not the one in the address', async () => {
+    const res = await fetch(
+      `${base}/connect/..%2Fapprove%2Fx/callback?code=the-code&state=${STATE}`,
+      { redirect: 'manual' },
+    );
+    const body = await res.text();
+    expect(body).toContain('action="/connect/linear/callback"');
+    expect(body.match(/action="[^"]*"/g)).toEqual(['action="/connect/linear/callback"']);
+  });
+
+  it('over https, uses a __Host- cookie that is Secure, for the whole site', async () => {
+    httpsOrigin = 'https://roster.example.com';
+    try {
+      const name = connectCookieName(STATE, true);
+      expect(name).toMatch(/^__Host-roster-connect-[0-9a-f]{16}$/);
+      const set = (await proceed(mint(), httpsOrigin)).headers.get('set-cookie') ?? '';
+      expect(set).toContain(`${name}=nonce-for-the-browser; Path=/; Max-Age=600`);
+      expect(set).toMatch(/; Secure/);
+      expect(set).not.toMatch(/Domain=/i);
+
+      completions.length = 0;
+      const res = await callback(`${name}=nonce-for-the-browser`);
+      expect(await res.text()).toContain('is now connected');
+      expect(completions[0]).toMatchObject({ browserNonce: 'nonce-for-the-browser' });
+      const cleared = res.headers.get('set-cookie') ?? '';
+      expect(cleared).toContain(`${name}=; Path=/; Max-Age=0`);
+      expect(cleared).toMatch(/; Secure/);
+    } finally {
+      httpsOrigin = undefined;
+    }
   });
 
   const confirm = (origin: string | null, site?: string) =>

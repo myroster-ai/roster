@@ -28,7 +28,6 @@
 import { createHash } from 'node:crypto';
 import express, { Router, type Request, type Response } from 'express';
 import { redactSecrets } from '@roster/redaction';
-import { DEFAULT_TTL_MS as PENDING_TTL_MS } from '@roster/oauth';
 import { BrowserNotBoundError, type CompleteResult, type ConnectFlow } from './connect-flow';
 import { cookieHeader, readCookie } from './cookies';
 import type { OwnerResolver } from './auth';
@@ -166,7 +165,8 @@ export function createConnectRouter(flow: ConnectFlow, resolver: OwnerResolver):
   const secure = (): boolean => flow.publicOrigin.startsWith('https:');
   /** Hand the starting browser its cookie, for as long as the authorization lives. */
   const bindBrowser = (res: Response, state: string, browserNonce: string): void => {
-    res.append('Set-Cookie', connectCookie(state, browserNonce, secure(), PENDING_TTL_MS / 1000));
+    const maxAgeSec = Math.ceil(flow.pendingTtlMs / 1000);
+    res.append('Set-Cookie', connectCookie(state, browserNonce, secure(), maxAgeSec));
   };
 
   /** The page after a connection is stored. Clears the flow's cookie. */
@@ -320,7 +320,7 @@ export function createConnectRouter(flow: ConnectFlow, resolver: OwnerResolver):
         connected(res, state, await flow.complete({ code, state, browserNonce }));
       } catch (err) {
         if (err instanceof BrowserNotBoundError) {
-          confirmElsewhere(res, req.params.provider, code, state, err);
+          confirmElsewhere(res, code, state, err);
           return;
         }
         respondError(res, err);
@@ -371,7 +371,6 @@ export function createConnectRouter(flow: ConnectFlow, resolver: OwnerResolver):
    */
   const confirmElsewhere = (
     res: Response,
-    provider: string | string[] | undefined,
     code: string,
     state: string,
     err: BrowserNotBoundError,
@@ -386,7 +385,7 @@ export function createConnectRouter(flow: ConnectFlow, resolver: OwnerResolver):
       `<p>This browser did not start this connection. Connecting adds the
        <strong>${escapeHtml(view.providerName)}</strong> account you just approved to ${whose},
        under the name <code>${escapeHtml(view.alias)}</code>.</p>
-       <form method="post" action="/connect/${escapeHtml(String(provider))}/callback">
+       <form method="post" action="/connect/${escapeHtml(encodeURIComponent(view.provider))}/callback">
          <input type="hidden" name="code" value="${escapeHtml(code)}">
          <input type="hidden" name="state" value="${escapeHtml(state)}">
          <button type="submit">Connect it</button>
