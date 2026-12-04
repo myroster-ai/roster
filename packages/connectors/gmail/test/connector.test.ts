@@ -173,6 +173,9 @@ describe('tools', () => {
       'gmail_list_labels',
       'gmail_list_drafts',
       'gmail_create_draft',
+      'gmail_update_draft',
+      'gmail_delete_draft',
+      'gmail_get_attachment',
     ]);
   });
 
@@ -202,9 +205,17 @@ describe('tools', () => {
     expect(upstream.some((t) => t.includes('send'))).toBe(false);
   });
 
-  it('marks creating a draft as a mutation, and nothing else', () => {
+  it('marks the draft tools as mutations, and nothing else', () => {
     const mutating = gmailConnector.tools.filter((t) => t.mutates).map((t) => t.name);
-    expect(mutating).toEqual(['gmail_create_draft']);
+    expect(mutating).toEqual(['gmail_create_draft', 'gmail_update_draft', 'gmail_delete_draft']);
+  });
+
+  it('changes and deletes drafts only: no tool takes a message or thread to alter', () => {
+    for (const t of gmailConnector.tools.filter((x) => x.mutates)) {
+      const props = Object.keys((t.inputSchema as { properties: object }).properties);
+      expect(props, t.name).not.toContain('messageId');
+      expect(props, t.name).not.toContain('threadId');
+    }
   });
 
   it('gives every tool an object schema and a description', () => {

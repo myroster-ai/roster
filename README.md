@@ -142,9 +142,9 @@ To use Roster from more than one machine, put it behind HTTPS:
 | Linear     | Issues, projects, milestones, initiatives, updates and documents | None                               |
 | Cloudflare | Read and change anything in the Cloudflare API; search its docs  | None                               |
 | Craft      | Search and read documents; create documents, tasks and more      | None                               |
-| Notion     | Search, read and query; create and edit pages, comment           | None                               |
-| ClickUp    | Search and read tasks, lists and docs; create, update, comment   | None                               |
-| Gmail      | Search and read mail, create drafts. Never sends                 | Your own Google Cloud OAuth client |
+| Notion     | Pages, databases, comments, history, meeting notes, calendar     | None                               |
+| ClickUp    | Tasks, comments, docs, chat, lists, tags, time tracking          | None                               |
+| Gmail      | Search and read mail, write drafts. Never sends                  | Your own Google Cloud OAuth client |
 
 Details, limits and step-by-step setup: [docs/connectors.md](docs/connectors.md).
 

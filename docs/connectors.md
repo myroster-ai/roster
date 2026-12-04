@@ -180,26 +180,30 @@ Linear's does.
 Open the link, sign in to Notion and pick the workspace. One connection is one
 workspace; connect each workspace under its own name.
 
-| Tool                    | What it does                                           |            |
-| ----------------------- | ------------------------------------------------------ | ---------- |
-| `notion_search`         | Search pages and databases, or people by name or email |            |
-| `notion_fetch`          | Read a page, database or data source by URL or ID      |            |
-| `notion_query_database` | Query a database with filters                          |            |
-| `notion_get_comments`   | Read the comments on a page                            |            |
-| `notion_get_users`      | List people in the workspace                           |            |
-| `notion_get_teams`      | List teamspaces                                        |            |
-| `notion_create_pages`   | Create pages, under a page or in a database            | asks first |
-| `notion_update_page`    | Change a page's properties or content                  | asks first |
-| `notion_create_comment` | Comment on a page                                      | asks first |
+All 56 tools. Each tool's description says what it does; the assistant sees
+them all.
+
+| Area                         | Reads                                                                                                                                                                                                              | Changes (ask first)                                                                                                                                                                                                      |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Pages and folders            | `notion_search`, `notion_fetch`, `notion_list_private_pages`, `notion_list_shared_pages`, `notion_list_favorite_pages`, `notion_list_recent_pages`, `notion_list_page_backlinks`, `notion_get_async_task`          | `notion_create_pages`, `notion_update_page`, `notion_duplicate_page`, `notion_move_pages`, `notion_delete_pages`, `notion_restore_pages`, `notion_update_page_favorites`, `notion_create_folder`, `notion_update_folder` |
+| Databases                    | `notion_query_database`, `notion_query_multiple_data_sources`                                                                                                                                                      | `notion_create_database`, `notion_update_data_source`, `notion_delete_databases`, `notion_create_view`, `notion_update_view`                                                                                             |
+| Comments and suggested edits | `notion_get_comments`, `notion_get_suggested_edit`                                                                                                                                                                 | `notion_create_comment`, `notion_update_comment`, `notion_delete_comment`, `notion_set_discussion_resolved`, `notion_set_comment_reaction`, `notion_create_suggested_edit`, `notion_resolve_suggested_edit`              |
+| Page history                 | `notion_get_version_changes`, `notion_view_version`                                                                                                                                                                | `notion_restore_version`                                                                                                                                                                                                 |
+| Files                        | `notion_get_file_download_urls`, `notion_download_attachment`                                                                                                                                                      | `notion_create_attachment`, `notion_create_file_upload`                                                                                                                                                                  |
+| People                       | `notion_get_users`, `notion_get_teams`, `notion_get_self`, `notion_get_groups`                                                                                                                                     |                                                                                                                                                                                                                          |
+| Meeting notes and calendar   | `notion_query_meeting_notes`, `notion_calendar_list_calendars`, `notion_calendar_list_events`, `notion_calendar_list_coworkers_events`, `notion_calendar_list_calendar_resources`, `notion_calendar_list_contacts` | `notion_create_meeting_note`, `notion_link_meeting_note_to_calendar_event`, `notion_convert_to_meetings_database`, `notion_calendar_create_events`, `notion_calendar_update_events`, `notion_calendar_cancel_events`     |
 
 Good to know:
 
-- Notion's server offers many more tools (calendars, Notion's own agents and
-  others). Roster lists the ones above; `roster_call` reaches the rest, always
-  after asking.
+- Notion's server has 77 tools. Roster leaves out Notion's own AI features:
+  its agents and their sessions, its AI skills and memory, the sidebar, and its
+  setup guides. `roster_call` reaches them, always after asking.
 - Search matches keywords, so short, specific words work best.
-- Roster does not list Notion's delete (it moves pages to the trash).
-  `roster_call` reaches it as `notion-delete-pages`, always after asking.
+- `notion_delete_pages` and `notion_delete_databases` move things to Notion's
+  Trash; `notion_restore_pages` brings them back. Notion also wants
+  `user_confirmed: true` on a delete, on top of Roster's prompt.
+- The calendar tools work on Notion Calendar, and only for calendars connected
+  to it. Creating, changing or cancelling an event can notify its attendees.
 - Notion's access tokens last eight hours and are renewed by Roster when the
   account is used. Each renewal also replaces the refresh token, and Roster
   keeps the new one.
@@ -214,27 +218,29 @@ Open the link, sign in to ClickUp and choose the workspaces Roster may use. One
 connection is one ClickUp login. To keep two logins apart, a work one and a
 personal one, connect each under its own name.
 
-| Tool                              | What it does                                          |            |
-| --------------------------------- | ----------------------------------------------------- | ---------- |
-| `clickup_search`                  | Search tasks, docs, chats and more by keyword         |            |
-| `clickup_filter_tasks`            | List tasks by list, status, assignee, tag or due date |            |
-| `clickup_get_task`                | Read a task                                           |            |
-| `clickup_get_task_comments`       | Read the comments on a task                           |            |
-| `clickup_get_workspace_hierarchy` | List spaces, folders and lists                        |            |
-| `clickup_get_list`                | Read a list by ID or name                             |            |
-| `clickup_list_document_pages`     | List the pages of a doc                               |            |
-| `clickup_get_document_pages`      | Read pages of a doc                                   |            |
-| `clickup_find_member_by_name`     | Find a member by name or email                        |            |
-| `clickup_get_user`                | Who the account is, and the time in its timezone      |            |
-| `clickup_create_task`             | Create a task in a list                               | asks first |
-| `clickup_update_task`             | Change a task                                         | asks first |
-| `clickup_create_comment`          | Comment on a task, list or view                       | asks first |
+All 66 tools are ClickUp's own, under ClickUp's names. Each tool's description
+says what it does; the assistant sees them all.
+
+| Area                                 | Reads                                                                                                                                                                          | Changes (ask first)                                                                                                                                                                                                                                                                                                                                                                                                            |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Tasks                                | `clickup_search`, `clickup_filter_tasks`, `clickup_get_task`, `clickup_download_task_attachment`, `clickup_get_task_time_in_status`, `clickup_get_bulk_tasks_time_in_status`   | `clickup_create_task`, `clickup_update_task`, `clickup_delete_task`, `clickup_move_task`, `clickup_add_task_to_list`, `clickup_remove_task_from_list`, `clickup_merge_tasks`, `clickup_add_tag_to_task`, `clickup_remove_tag_from_task`, `clickup_add_task_dependency`, `clickup_remove_task_dependency`, `clickup_add_task_link`, `clickup_remove_task_link`, `clickup_attach_task_file`, `clickup_request_attachment_upload` |
+| Comments                             | `clickup_get_task_comments`, `clickup_get_threaded_comments`                                                                                                                   | `clickup_create_comment`, `clickup_update_comment`, `clickup_delete_comment`                                                                                                                                                                                                                                                                                                                                                   |
+| Chat                                 | `clickup_get_chat_channels`, `clickup_get_chat_channel_messages`, `clickup_get_chat_message`, `clickup_get_chat_message_replies`                                               | `clickup_send_chat_message`, `clickup_update_chat_message`, `clickup_delete_chat_message`, `clickup_react_to_chat_message`                                                                                                                                                                                                                                                                                                     |
+| Docs                                 | `clickup_list_document_pages`, `clickup_get_document_pages`, `clickup_list_document_page_attachments`, `clickup_download_document_page_attachment`                             | `clickup_create_document`, `clickup_create_document_page`, `clickup_update_document_page`                                                                                                                                                                                                                                                                                                                                      |
+| Spaces, folders, lists, tags, fields | `clickup_get_workspace_hierarchy`, `clickup_get_list`, `clickup_get_folder`, `clickup_get_list_location`, `clickup_get_custom_fields`                                          | `clickup_create_folder`, `clickup_update_folder`, `clickup_create_list`, `clickup_create_list_in_folder`, `clickup_update_list`, `clickup_create_space_tag`                                                                                                                                                                                                                                                                    |
+| Time tracking                        | `clickup_get_current_time_entry`, `clickup_get_time_entries`                                                                                                                   | `clickup_start_time_tracking`, `clickup_stop_time_tracking`, `clickup_add_time_entry`                                                                                                                                                                                                                                                                                                                                          |
+| People, reminders, priorities        | `clickup_find_member_by_name`, `clickup_get_user`, `clickup_get_workspace_members`, `clickup_resolve_assignees`, `clickup_search_reminders`, `clickup_get_personal_priorities` | `clickup_create_reminder`, `clickup_update_reminder`, `clickup_update_personal_priorities`                                                                                                                                                                                                                                                                                                                                     |
 
 Good to know:
 
-- ClickUp's server offers many more tools (chat, time tracking, deletes and a
-  bulk operator). Roster lists the ones above; `roster_call` reaches the rest,
-  always after asking.
+- ClickUp's server has 75 tools. Roster leaves out its bulk operator and the
+  two tools that describe it (one call can change anything, which no prompt can
+  show), ClickUp Brain's AI skills, and an old name for
+  `clickup_create_comment`. `roster_call` reaches them, always after asking.
+- Attachments: `clickup_attach_task_file` takes a public URL or a small file
+  as base64; `clickup_request_attachment_upload` gives an upload address for a
+  local file of any size. Downloads return a short-lived address, not the
+  file.
 - If one login covers several workspaces, the assistant names one with
   `workspace_id`, and the approval prompt shows it. A workspace you did not
   choose at sign-in is refused by ClickUp.
@@ -246,8 +252,9 @@ Good to know:
 
 ## Gmail
 
-Read and draft only. Roster can search and read mail and create drafts. It
-cannot send, delete, archive or label anything.
+Read and draft only. Roster can search and read mail, read text attachments,
+and create, change and delete drafts. It cannot send, and cannot delete,
+archive or label mail.
 
 Roster uses Google's regular Gmail API. All it needs is a Google Cloud project
 of your own with that API switched on. The scopes Roster asks for are
@@ -307,8 +314,18 @@ adding a second mailbox does not silently reuse the first.
 | `gmail_list_labels`    | List the account's labels              |            |
 | `gmail_list_drafts`    | List drafts                            |            |
 | `gmail_create_draft`   | Save a draft. Never sends              | asks first |
+| `gmail_update_draft`   | Replace a draft's content. Never sends | asks first |
+| `gmail_delete_draft`   | Delete a draft                         | asks first |
+| `gmail_get_attachment` | Read a text attachment                 |            |
 
 Good to know:
+
+- `gmail_get_attachment` returns text attachments only (plain text, CSV, JSON,
+  calendar invites and the like), up to 2 MB. A tool's answer reaches the
+  assistant as text, so a PDF or an image would arrive as an unreadable blob;
+  open those in Gmail.
+- `gmail_update_draft` replaces the whole draft. A reply stays a reply, in its
+  thread.
 
 - Roster asks Google for two Gmail permissions: read mail, and compose. Google
   has no draft-only permission, and "compose" technically includes sending.
@@ -320,7 +337,7 @@ Good to know:
 ## Calling a tool Roster does not list
 
 `roster_call` forwards a call to any tool of the provider's MCP server by name
-(for Gmail, any of its six tools):
+(for Gmail, any of its nine tools):
 
 ```
 roster_call(provider: "linear", account: "work", tool: "list_cycles", args: {…})

@@ -38,7 +38,13 @@
 import { defineConnector } from '@roster/connector-sdk';
 import { gmailAdapter } from './adapter';
 
-export { MAX_BODY_CHARS, buildMime, createGmailAdapter, gmailAdapter } from './adapter';
+export {
+  MAX_ATTACHMENT_BYTES,
+  MAX_BODY_CHARS,
+  buildMime,
+  createGmailAdapter,
+  gmailAdapter,
+} from './adapter';
 
 /** Google's scope URLs are long; naming them keeps the list below readable. */
 const AUTH = 'https://www.googleapis.com/auth';
@@ -64,6 +70,24 @@ const pageProps = {
  * without moving any content, and a caller that only needs that should be able
  * to say so.
  */
+/** A draft's content. gmail_create_draft and gmail_update_draft take the same. */
+const draftProps = {
+  to: {
+    type: 'array',
+    items: { type: 'string' },
+    description:
+      'Primary recipients. Plain addresses only — "Name <ada@example.com>" is NOT accepted.',
+  },
+  cc: { type: 'array', items: { type: 'string' }, description: 'Cc, plain addresses.' },
+  bcc: { type: 'array', items: { type: 'string' }, description: 'Bcc, plain addresses.' },
+  subject: { type: 'string', description: 'Subject line.' },
+  body: {
+    type: 'string',
+    description: 'Plain-text body, or the plain-text alternative when htmlBody is given.',
+  },
+  htmlBody: { type: 'string', description: 'HTML body, used as the rich-text version.' },
+};
+
 const messageFormatProp = {
   messageFormat: {
     type: 'string',
@@ -263,7 +287,7 @@ export const gmailConnector = defineConnector({
     }),
   },
   /**
-   * SIX tools, an ALLOWLIST. Each is implemented in `adapter.ts`, so a Gmail
+   * NINE tools, an ALLOWLIST. Each is implemented in `adapter.ts`, so a Gmail
    * capability exists in Roster only when someone writes it there.
    *
    * What is left out, and why: trashing, spam, labelling and anything else
@@ -273,8 +297,12 @@ export const gmailConnector = defineConnector({
    * Attachments are not created either: a model pushing binary blobs through
    * the gateway is neither wanted nor redactable.
    *
-   * So this is a read-and-draft connector. It cannot send, cannot delete,
-   * cannot trash, and cannot alter a single existing message. That is a
+   * Attachments are read only when they are text, because a result reaches the
+   * model as text and a binary file would arrive as an unreadable blob.
+   *
+   * So this is a read-and-draft connector. It cannot send, cannot delete or
+   * trash mail, and cannot alter a single existing message. Its drafts it can
+   * change and delete, which `gmail.compose` already allows. That is a
    * deliberately small first surface for a product holding somebody's inbox,
    * and it is a far easier thing to justify to a verification reviewer than the
    * alternative.
@@ -374,20 +402,7 @@ export const gmailConnector = defineConnector({
       inputSchema: {
         type: 'object',
         properties: {
-          to: {
-            type: 'array',
-            items: { type: 'string' },
-            description:
-              'Primary recipients. Plain addresses only — "Name <ada@example.com>" is NOT accepted.',
-          },
-          cc: { type: 'array', items: { type: 'string' }, description: 'Cc, plain addresses.' },
-          bcc: { type: 'array', items: { type: 'string' }, description: 'Bcc, plain addresses.' },
-          subject: { type: 'string', description: 'Subject line.' },
-          body: {
-            type: 'string',
-            description: 'Plain-text body, or the plain-text alternative when htmlBody is given.',
-          },
-          htmlBody: { type: 'string', description: 'HTML body, used as the rich-text version.' },
+          ...draftProps,
           replyToMessageId: {
             type: 'string',
             description:
@@ -395,6 +410,56 @@ export const gmailConnector = defineConnector({
               'subject when none is given.',
           },
         },
+      },
+    },
+    {
+      name: 'gmail_update_draft',
+      upstreamName: 'update_draft',
+      description:
+        'Replace the content of a draft: give every recipient and the whole body it should ' +
+        'have. It stays in its thread, and keeps its subject when none is given. Never sends.',
+      mutates: true,
+      // Replaces the draft's recipients and body.
+      destructive: true,
+      inputSchema: {
+        type: 'object',
+        properties: {
+          draftId: { type: 'string', description: 'Draft id, from gmail_list_drafts.' },
+          ...draftProps,
+        },
+        required: ['draftId'],
+      },
+    },
+    {
+      name: 'gmail_delete_draft',
+      upstreamName: 'delete_draft',
+      description: 'Delete a draft. It does not go to Trash. Sent mail is never touched.',
+      mutates: true,
+      destructive: true,
+      inputSchema: {
+        type: 'object',
+        properties: {
+          draftId: { type: 'string', description: 'Draft id, from gmail_list_drafts.' },
+        },
+        required: ['draftId'],
+      },
+    },
+    {
+      name: 'gmail_get_attachment',
+      upstreamName: 'get_attachment',
+      description:
+        'Read a text attachment (plain text, CSV, JSON, calendar invites and the like) of a ' +
+        'message. PDFs, images and other binary files are not returned.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          messageId: { type: 'string', description: 'Message id.' },
+          partId: {
+            type: 'string',
+            description: "The attachment's partId, from gmail_get_message's attachments.",
+          },
+        },
+        required: ['messageId', 'partId'],
       },
     },
   ],
