@@ -182,7 +182,7 @@ elicitation):
 Roster is about to perform a WRITE on work (alice@example.com).
 Tool: linear_create_issue
 Arguments (2): team: ENG · title: Login button does nothing on Safari
-Approve? To skip these for "work", tell your assistant: trust work
+Approve? Tired of these? Tell your assistant: trust linear work
 ```
 
 - The prompt names the account first, because with several accounts the typical

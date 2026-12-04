@@ -92,7 +92,9 @@ export function describeAccount(req: WriteRequest): string {
  * is often in another one when the prompt appears. Not longer, because nothing
  * is sent on the open response while the prompt waits, and proxies close a
  * response that has been silent for a while. Railway, where the team install
- * runs, closes one after 5 minutes with no data.
+ * runs, closes one after 5 minutes with no data, and Claude Code gives up on a
+ * remote tool call after 5 minutes with neither a result nor progress
+ * (CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT).
  */
 export const CONFIRM_TIMEOUT_MS = 4 * 60_000;
 
@@ -104,9 +106,11 @@ const CONFIRM_TIMEOUT_WORDS = `${CONFIRM_TIMEOUT_MS / 60_000} minutes`;
  *
  * On the prompt itself, because that is where someone approving their tenth
  * change in a row is looking, and nowhere else would they learn trust exists.
+ * It names the provider as well as the account: aliases are per provider, and
+ * "work" is as likely to be a mailbox as a Linear workspace.
  */
-export function trustHint(alias: string): string {
-  return `To skip these for "${alias}", tell your assistant: trust ${alias}`;
+function trustHint(provider: string, alias: string): string {
+  return `Tired of these? Tell your assistant: trust ${provider} ${alias}`;
 }
 
 /** Longest argument shown, name included. The middle of a longer one is cut. */
@@ -176,7 +180,7 @@ export function confirmationMessage(req: WriteRequest): string {
     oneLine(`Roster is about to ${req.impact ?? 'perform a WRITE on'} ${describeAccount(req)}.`),
     summariseWrite(req),
     // "Approve?" first, so a terminal that cuts the line keeps the question.
-    req.trustable ? oneLine(`Approve? ${trustHint(req.alias)}`) : 'Approve?',
+    req.trustable ? oneLine(`Approve? ${trustHint(req.provider, req.alias)}`) : 'Approve?',
   ].join('\n');
 }
 
@@ -279,7 +283,8 @@ export class ElicitWriteConfirmer implements WriteConfirmer {
             // A model told only "ask again" asks again; told this, it can say
             // how to stop the prompts.
             (req.trustable
-              ? ` If they would rather not be asked for each change on "${req.alias}", ` +
+              ? ` If they would rather not be asked for each change on the ${req.provider} ` +
+                `account "${req.alias}", ` +
                 `tell them they can trust this account: roster_set_account_mode with ` +
                 `mode "trusted", which asks them once.`
               : ''),

@@ -288,7 +288,7 @@ describe('write gate', () => {
       confirmationMessage(seen[0] as WriteRequest)
         .split('\n')
         .at(-1),
-    ).toBe('Approve? To skip these for "business", tell your assistant: trust business');
+    ).toBe('Approve? Tired of these? Tell your assistant: trust fake business');
   });
 
   it('refuses before prompting when the alias is unknown', async () => {
