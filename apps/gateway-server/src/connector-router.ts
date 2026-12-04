@@ -23,7 +23,7 @@ import {
   type ConnectorToolSpec,
   type UpstreamCaller,
 } from '@roster/connector-sdk';
-import { AccountService } from '@roster/accounts';
+import { AccountService, AccountUnavailableError } from '@roster/accounts';
 import { redactSecrets } from '@roster/redaction';
 import type { ToolAnnotations as McpToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 import type { RosterContext } from './server';
@@ -31,6 +31,8 @@ import { DenyWriteConfirmer } from './write-gate';
 import { RateLimitedError, type RateLimiter } from './rate-limit';
 
 const ROSTER_CALL = 'roster_call';
+/** The management tool that connects an account, named in what an assistant is told. */
+export const CONNECT_TOOL = 'roster_connect_account';
 
 /**
  * MCP tool annotations: hints a client or directory may show or act on.
@@ -198,6 +200,10 @@ export class ConnectorRouter {
               const shown = this.ok(later.content, later.isError, token);
               return { ok: !later.isError, detail: shown.content[0]?.text ?? '' };
             } catch (err) {
+              // Read by the person on the approval page, not by the assistant.
+              if (err instanceof AccountUnavailableError) {
+                return { ok: false, detail: forPerson(err) };
+              }
               return { ok: false, detail: this.fail(err, token).content[0]?.text ?? '' };
             }
           },
@@ -305,7 +311,12 @@ export class ConnectorRouter {
   }
 
   private fail(err: unknown, injectedToken = ''): ToolResult {
-    const message = err instanceof Error ? err.message : String(err);
+    const message =
+      err instanceof AccountUnavailableError
+        ? forAssistant(err)
+        : err instanceof Error
+          ? err.message
+          : String(err);
     return { content: [{ type: 'text', text: this.scrub(message, injectedToken) }], isError: true };
   }
 
@@ -318,6 +329,28 @@ export class ConnectorRouter {
     const stripped = injectedToken.length > 0 ? text.split(injectedToken).join('[REDACTED]') : text;
     return redactSecrets(stripped);
   }
+}
+
+/**
+ * An unusable account, for the assistant that tried to use it: the only thing
+ * it has to go on mid-task, so it names the tool that fixes it.
+ */
+export function forAssistant(err: AccountUnavailableError): string {
+  const reconnect =
+    `call ${CONNECT_TOOL} with provider "${err.provider}" and alias "${err.alias}", and ` +
+    `give the user the link it returns. Once they approve, "${err.alias}" works again ` +
+    `under the same name; it must be the same ${err.provider} account as before.`;
+  return err.needsReconnect
+    ? `${err.message} To fix it, ${reconnect}`
+    : `${err.message} Try again in a minute. If it keeps failing, ${reconnect}`;
+}
+
+/** The same, for a person reading the outcome of a change they approved on a page. */
+export function forPerson(err: AccountUnavailableError): string {
+  return err.needsReconnect
+    ? `${err.message} This change was not made. Ask your assistant to connect ` +
+        `"${err.alias}" again, then to make the change again.`
+    : `${err.message} This change was not made. Ask your assistant to try it again in a minute.`;
 }
 
 class UnknownToolError extends Error {

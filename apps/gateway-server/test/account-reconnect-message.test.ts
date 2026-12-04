@@ -13,7 +13,9 @@ import { AccountService, ConnectService } from '@roster/accounts';
 import { LocalKeyWrapper } from '@roster/vault';
 import { FixedClock } from '@roster/core-domain';
 import { InMemoryAccountDirectory } from '@roster/testkit';
-import { ConnectorRouter } from '../src/connector-router';
+import { AccountUnavailableError } from '@roster/accounts';
+import { ConnectorRouter, forAssistant, forPerson } from '../src/connector-router';
+import type { ApprovalOutcome, WriteConfirmer } from '../src/write-gate';
 
 const OWNER = '33333333-3333-4333-8333-333333333333';
 
@@ -23,7 +25,16 @@ const connector = defineConnector({
   upstream: { kind: 'http', url: 'https://mcp.fake.test/mcp' },
   tokenLongevity: 'non_expiring',
   secretPatterns: [{ name: 'fake-test', re: /\bfake_[A-Za-z0-9]{8,}/g }],
-  tools: [{ name: 'fake_list', description: 'read', inputSchema: { type: 'object' } }],
+  tools: [
+    { name: 'fake_list', description: 'read', inputSchema: { type: 'object' } },
+    {
+      name: 'fake_create',
+      description: 'write',
+      mutates: true,
+      destructive: false,
+      inputSchema: { type: 'object', properties: { title: { type: 'string' } } },
+    },
+  ],
 });
 
 async function harness() {
@@ -76,7 +87,7 @@ describe('an account that needs connecting again', () => {
 
     expect(res.isError).toBe(true);
     expect(res.content[0]?.text).toBe(
-      'Account "work" (fake) needs reconnecting: the provider no longer accepts its sign-in. ' +
+      'Account "work" (fake) needs connecting again: the provider no longer accepts its sign-in. ' +
         'To fix it, call roster_connect_account with provider "fake" and alias "work", and ' +
         'give the user the link it returns. Once they approve, "work" works again under the ' +
         'same name; it must be the same fake account as before.',
@@ -93,5 +104,55 @@ describe('an account that needs connecting again', () => {
 
     expect(other.isError).toBe(false);
     expect(h.calls).toEqual(['fake_personaltoken123']);
+  });
+
+  it('tells the person on an approval page what to ask for, not which tool to call', async () => {
+    // A change waits for approval on a page; meanwhile the account stops working.
+    const h = await harness();
+    let pending: (() => Promise<ApprovalOutcome>) | undefined;
+    const toPage: WriteConfirmer = {
+      confirm: async (req) => {
+        pending = req.perform;
+        return { approved: false, reason: 'Waiting for approval on a page.' };
+      },
+    };
+    await h.router.call(
+      'fake_create',
+      { account: 'work', title: 'x' },
+      { ownerId: OWNER, confirmWrite: toPage },
+    );
+    await h.markNeedsReauth('work');
+
+    const outcome = await pending!();
+
+    expect(outcome).toEqual({
+      ok: false,
+      detail:
+        'Account "work" (fake) needs connecting again: the provider no longer accepts its ' +
+        'sign-in. This change was not made. Ask your assistant to connect "work" again, then ' +
+        'to make the change again.',
+    });
+    expect(h.calls).toEqual([]);
+  });
+});
+
+describe('a renewal that did not go through', () => {
+  // It may pass on its own, so both readers are told to try again first.
+  const err = new AccountUnavailableError('gmail', 'personal', 'refresh_failed');
+
+  it('tells the assistant to retry, then how to reconnect if it keeps failing', () => {
+    expect(forAssistant(err)).toBe(
+      'Account "personal" (gmail) could not be renewed just now. Try again in a minute. If ' +
+        'it keeps failing, call roster_connect_account with provider "gmail" and alias ' +
+        '"personal", and give the user the link it returns. Once they approve, "personal" ' +
+        'works again under the same name; it must be the same gmail account as before.',
+    );
+  });
+
+  it('tells the person to have it tried again', () => {
+    expect(forPerson(err)).toBe(
+      'Account "personal" (gmail) could not be renewed just now. This change was not made. ' +
+        'Ask your assistant to try it again in a minute.',
+    );
   });
 });

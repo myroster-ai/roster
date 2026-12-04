@@ -13,8 +13,10 @@ always listed under "Changed" or "Removed" with what to do about them.
 
 - An account that needs connecting again now says so in words, and tells the
   assistant how: call `roster_connect_account` with the same provider and name,
-  and give the user the link. Before, it said only `is unavailable:
-needs_reauth`. A renewal that did not go through says to try again first.
+  and give the user the link. Before, it gave only the status, such as
+  `needs_reauth`. A renewal that did not go through says to try again first. On
+  an approval page, a change whose account stopped working meanwhile tells the
+  person to ask their assistant to reconnect it.
 
 ## [0.5.0] - 2026-12-04
 

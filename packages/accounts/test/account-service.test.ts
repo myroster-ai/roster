@@ -272,9 +272,10 @@ describe('AccountService', () => {
   });
 });
 
-describe('the message an unusable account gives the assistant', () => {
-  // Read mid-task by the model, which can fix it only if the message says how.
-  it('tells it to reconnect under the same name, for every status that needs it', () => {
+describe('the message of an unusable account', () => {
+  // Says why in words. What to do is the gateway's to add: it knows whether an
+  // assistant or a person is reading, and which tool reconnects an account.
+  it('says the account needs connecting again, and why, for every status that needs it', () => {
     for (const status of [
       'needs_reauth',
       'revoked',
@@ -282,27 +283,30 @@ describe('the message an unusable account gives the assistant', () => {
       'no_token',
       'token_expired',
     ]) {
-      const message = new AccountUnavailableError('linear', 'work', status).message;
-      expect(message, status).toMatch(/^Account "work" \(linear\) needs reconnecting: /);
-      expect(message, status).toContain(
-        'call roster_connect_account with provider "linear" and alias "work"',
+      const err = new AccountUnavailableError('linear', 'work', status);
+      expect(err.message, status).toMatch(
+        /^Account "work" \(linear\) needs connecting again: .+\.$/,
       );
-      expect(message, status).toContain('the same linear account as before');
-      // Said in words, not as the internal status name.
-      expect(message, status).not.toContain(status);
+      // In words, not as the internal status name.
+      expect(err.message, status).not.toContain(status);
+      expect(err.needsReconnect, status).toBe(true);
     }
   });
 
-  it('says to try again first when a renewal did not go through', () => {
-    const message = new AccountUnavailableError('gmail', 'personal', 'refresh_failed').message;
-    expect(message).toMatch(/^Account "personal" \(gmail\) could not be renewed just now\./);
-    expect(message).toContain(
-      'Try again in a minute. If it keeps failing, call roster_connect_account',
-    );
+  it('says a renewal that did not go through may pass, without asking for a reconnect', () => {
+    const err = new AccountUnavailableError('gmail', 'personal', 'refresh_failed');
+    expect(err.message).toBe('Account "personal" (gmail) could not be renewed just now.');
+    expect(err.needsReconnect).toBe(false);
   });
 
-  it('keeps the code and status that callers branch on', () => {
+  it('names no gateway tool, and keeps what callers branch on', () => {
     const err = new AccountUnavailableError('linear', 'work', 'needs_reauth');
-    expect(err).toMatchObject({ code: 'account_unavailable', status: 'needs_reauth' });
+    expect(err.message).not.toMatch(/roster_/);
+    expect(err).toMatchObject({
+      code: 'account_unavailable',
+      status: 'needs_reauth',
+      provider: 'linear',
+      alias: 'work',
+    });
   });
 });

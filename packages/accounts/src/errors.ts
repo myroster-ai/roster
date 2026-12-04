@@ -24,31 +24,30 @@ const UNAVAILABLE_BECAUSE: Record<string, string> = {
 /**
  * The account exists but cannot be used right now (needs_reauth/revoked/etc.).
  *
- * The message is read by the assistant, mid-task, so it says what to do: the
- * only way back for these is to connect the account again under the same name,
- * which gives the person a link. `refresh_failed` (a renewal that did not go
- * through, while the account is still marked usable) may pass on its own, so
- * that one says to try again first.
+ * The message says why, in words a person or an assistant can read. What to
+ * do about it depends on who is reading, so it is left to the caller: the
+ * gateway tells an assistant which tool reconnects an account, and tells a
+ * person on an approval page to ask their assistant. `needsReconnect` is false
+ * only for `refresh_failed`, a renewal that did not go through while the
+ * account is still marked usable, which may pass on its own.
  */
 export class AccountUnavailableError extends Error {
   readonly code = 'account_unavailable';
+  readonly needsReconnect: boolean;
   constructor(
-    provider: string,
-    alias: string,
+    readonly provider: string,
+    readonly alias: string,
     readonly status: string,
   ) {
-    const reconnect =
-      `call roster_connect_account with provider "${provider}" and alias "${alias}", and ` +
-      `give the user the link it returns. Once they approve, "${alias}" works again under ` +
-      `the same name; it must be the same ${provider} account as before.`;
+    const needsReconnect = status !== 'refresh_failed';
     super(
-      status === 'refresh_failed'
-        ? `Account "${alias}" (${provider}) could not be renewed just now. Try again in a ` +
-            `minute. If it keeps failing, ${reconnect}`
-        : `Account "${alias}" (${provider}) needs reconnecting: ` +
-            `${UNAVAILABLE_BECAUSE[status] ?? status}. To fix it, ${reconnect}`,
+      needsReconnect
+        ? `Account "${alias}" (${provider}) needs connecting again: ` +
+            `${UNAVAILABLE_BECAUSE[status] ?? status}.`
+        : `Account "${alias}" (${provider}) could not be renewed just now.`,
     );
     this.name = 'AccountUnavailableError';
+    this.needsReconnect = needsReconnect;
   }
 }
 
