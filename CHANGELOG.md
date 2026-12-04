@@ -9,6 +9,8 @@ always listed under "Changed" or "Removed" with what to do about them.
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-04
+
 ### Changed
 
 - An account that needs connecting again now says so in words, and tells the
