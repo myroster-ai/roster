@@ -22,6 +22,8 @@ const DESTRUCTIVE = [
   'craft_write',
   'linear_update_document',
   'linear_update_issue',
+  'linear_update_milestone',
+  'linear_update_project',
   'notion_update_page',
   'roster_call',
   'roster_disconnect_account',

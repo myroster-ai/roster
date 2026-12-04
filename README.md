@@ -139,7 +139,7 @@ To use Roster from more than one machine, put it behind HTTPS:
 
 | App        | What the assistant can do                                       | Setup                              |
 | ---------- | --------------------------------------------------------------- | ---------------------------------- |
-| Linear     | Issues, statuses, links, project updates and documents          | None                               |
+| Linear     | Issues, projects, milestones, cycles, updates and documents     | None                               |
 | Cloudflare | Read and change anything in the Cloudflare API; search its docs | None                               |
 | Craft      | Search and read documents; create documents, tasks and more     | None                               |
 | Notion     | Search, read and query; create and edit pages, comment          | None                               |

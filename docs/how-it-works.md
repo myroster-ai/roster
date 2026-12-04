@@ -355,8 +355,8 @@ Every tool in the list carries MCP tool annotations:
 - `readOnlyHint` is true exactly for the tools Roster does not ask about.
 - `destructiveHint` is true for the tools that can delete or overwrite:
   `clickup_update_task`, `cloudflare_change`, `craft_write`, `linear_update_document`,
-  `linear_update_issue`, `notion_update_page`, `roster_call` and
-  `roster_disconnect_account`.
+  `linear_update_issue`, `linear_update_milestone`, `linear_update_project`,
+  `notion_update_page`, `roster_call` and `roster_disconnect_account`.
 - `openWorldHint` is true for every tool that talks to a connected app.
 
 They are hints for clients and directories. Roster does not rely on them: the
