@@ -16,7 +16,7 @@ import { FixedClock } from '@roster/core-domain';
 import { InMemoryAccountDirectory } from '@roster/testkit';
 import { InMemoryOAuthClientStore } from '@roster/db';
 import { PendingAuthorizationStore, type FetchLike } from '@roster/oauth';
-import { ConnectFlow, unwrapToolContent } from '../src/connect-flow';
+import { BrowserNotBoundError, ConnectFlow, unwrapToolContent } from '../src/connect-flow';
 
 const ORIGIN = 'https://mcp.fake.test';
 const OWNER = '11111111-1111-4111-8111-111111111111';
@@ -234,7 +234,11 @@ describe('ConnectFlow.complete', () => {
     const started = await flow.start({ ownerId: OWNER, provider: 'fake', alias: 'business' });
     const state = new URL(started.authorizeUrl).searchParams.get('state') as string;
 
-    const done = await flow.complete({ code: 'the-code', state });
+    const done = await flow.complete({
+      code: 'the-code',
+      state,
+      browserNonce: started.browserNonce,
+    });
     expect(done.ownerId).toBe(OWNER);
     expect(done.alias).toBe('business');
     expect(done.providerAccountId).toBe('user-42');
@@ -251,7 +255,7 @@ describe('ConnectFlow.complete', () => {
     const { flow, accounts } = harness();
     const started = await flow.start({ ownerId: OWNER, provider: 'fake', alias: 'business' });
     const state = new URL(started.authorizeUrl).searchParams.get('state') as string;
-    await flow.complete({ code: 'c', state });
+    await flow.complete({ code: 'c', state, browserNonce: started.browserNonce });
 
     expect((await accounts.listAccounts(OWNER)).length).toBe(1);
     // Nothing the browser returns can redirect the account to another tenant.
@@ -262,7 +266,7 @@ describe('ConnectFlow.complete', () => {
     const { flow, accounts } = harness();
     const started = await flow.start({ ownerId: OWNER, provider: 'fake', alias: 'business' });
     const state = new URL(started.authorizeUrl).searchParams.get('state') as string;
-    await flow.complete({ code: 'c', state });
+    await flow.complete({ code: 'c', state, browserNonce: started.browserNonce });
 
     const resolved = await accounts.getAccessToken({
       ownerId: OWNER,
@@ -276,10 +280,54 @@ describe('ConnectFlow.complete', () => {
     const { flow } = harness();
     const started = await flow.start({ ownerId: OWNER, provider: 'fake', alias: 'business' });
     const state = new URL(started.authorizeUrl).searchParams.get('state') as string;
-    await flow.complete({ code: 'c', state });
-    await expect(flow.complete({ code: 'c', state })).rejects.toThrow(
-      /already-used|expired|Unknown/i,
-    );
+    await flow.complete({ code: 'c', state, browserNonce: started.browserNonce });
+    await expect(
+      flow.complete({ code: 'c', state, browserNonce: started.browserNonce }),
+    ).rejects.toThrow(/already-used|expired|Unknown/i);
+  });
+
+  it('keeps only a digest of the browser nonce, never the secret', async () => {
+    const { flow, pending } = harness();
+    const started = await flow.start({ ownerId: OWNER, provider: 'fake', alias: 'business' });
+    const entries = (pending as unknown as { entries: Map<string, { browserBinding: string }> })
+      .entries;
+    const binding = entries.get(started.state)?.browserBinding ?? '';
+    expect(binding).toMatch(/^[0-9a-f]{64}$/);
+    expect(binding).not.toContain(started.browserNonce);
+    expect(started.authorizeUrl).not.toContain(started.browserNonce);
+  });
+
+  it('refuses a callback from a browser that did not start the flow, and says whose Roster', async () => {
+    // A consent link sent to someone else: their approval must not quietly
+    // store their account under the sender.
+    const { flow, accounts } = harness();
+    const started = await flow.start({ ownerId: OWNER, provider: 'fake', alias: 'business' });
+    for (const browserNonce of [undefined, '', 'someone-elses-cookie']) {
+      const err = await flow
+        .complete({ code: 'c', state: started.state, browserNonce })
+        .catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(BrowserNotBoundError);
+      expect((err as BrowserNotBoundError).view).toEqual({
+        ownerId: OWNER,
+        provider: 'fake',
+        alias: 'business',
+        providerName: expect.any(String),
+      });
+    }
+    expect(await accounts.listAccounts(OWNER)).toEqual([]);
+    // The state is still live, for the page that asks the person.
+    await flow.complete({ code: 'c', state: started.state, browserNonce: started.browserNonce });
+    expect((await accounts.listAccounts(OWNER)).map((a) => a.alias)).toEqual(['business']);
+  });
+
+  it('completes once the person confirms on the page, and only once', async () => {
+    const { flow, accounts } = harness();
+    const started = await flow.start({ ownerId: OWNER, provider: 'fake', alias: 'business' });
+    await flow.complete({ code: 'c', state: started.state, confirmedByPerson: true });
+    expect((await accounts.listAccounts(OWNER)).length).toBe(1);
+    await expect(
+      flow.complete({ code: 'c', state: started.state, confirmedByPerson: true }),
+    ).rejects.toThrow(/already-used|expired|Unknown/i);
   });
 
   it('refuses an unknown state', async () => {
@@ -292,23 +340,19 @@ describe('ConnectFlow.complete', () => {
     const started = await flow.start({ ownerId: OWNER, provider: 'fake', alias: 'business' });
     const state = new URL(started.authorizeUrl).searchParams.get('state') as string;
     clock.advance(11 * 60 * 1000);
-    await expect(flow.complete({ code: 'c', state })).rejects.toThrow(/expired|Unknown/i);
+    await expect(
+      flow.complete({ code: 'c', state, browserNonce: started.browserNonce }),
+    ).rejects.toThrow(/expired|Unknown/i);
   });
 
   it('rejects a second alias for the same provider account', async () => {
     const { flow } = harness();
     const first = await flow.start({ ownerId: OWNER, provider: 'fake', alias: 'business' });
-    await flow.complete({
-      code: 'c',
-      state: new URL(first.authorizeUrl).searchParams.get('state') as string,
-    });
+    await flow.complete({ code: 'c', state: first.state, browserNonce: first.browserNonce });
     const second = await flow.start({ ownerId: OWNER, provider: 'fake', alias: 'duplicate' });
     // Same upstream user => same providerAccountId => already connected.
     await expect(
-      flow.complete({
-        code: 'c',
-        state: new URL(second.authorizeUrl).searchParams.get('state') as string,
-      }),
+      flow.complete({ code: 'c', state: second.state, browserNonce: second.browserNonce }),
     ).rejects.toThrow(/already connected/i);
   });
 });
@@ -340,7 +384,7 @@ describe('startForBrowser', () => {
     const r = await flow.startForBrowser({ ownerId: OWNER, provider: 'fake', alias: 'business' });
     const ticket = new URL(r.connectUrl).searchParams.get('t') as string;
 
-    const authorizeUrl = flow.redeemTicket(ticket) as string;
+    const authorizeUrl = flow.redeemTicket(ticket)?.authorizeUrl as string;
     expect(authorizeUrl).toContain(`${ORIGIN}/authorize`);
 
     // The state behind the ticket was minted for the AUTHENTICATED caller, and
@@ -434,7 +478,9 @@ describe('hardening', () => {
     const p = entry.get(state);
     if (p) p.redirectUri = 'http://elsewhere.test/connect/fake/callback';
 
-    await expect(flow.complete({ code: 'c', state })).rejects.toThrow(/Redirect URI changed/i);
+    await expect(
+      flow.complete({ code: 'c', state, browserNonce: started.browserNonce }),
+    ).rejects.toThrow(/Redirect URI changed/i);
     expect(clock.now()).toBeGreaterThan(0);
   });
 

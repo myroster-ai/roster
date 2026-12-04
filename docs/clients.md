@@ -34,6 +34,10 @@ claude mcp add --transport http roster http://127.0.0.1:8080/mcp \
 Add `--scope user` to make it available in every project rather than only the
 current one. Run `/mcp` inside Claude Code to check that `roster` is connected.
 
+The token is saved in Claude Code's configuration, where an agent with a shell
+can read it, and a token approves writes too. See "An API token is a password,
+and it approves writes too" in [SECURITY.md](../SECURITY.md).
+
 Roster is developed and tested with Claude Code, which shows the approval
 prompt for writes. When Claude Code runs without a person in front of it
 (headless or in CI), it cannot show the prompt, so writes are refused there.

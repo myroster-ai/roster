@@ -100,9 +100,15 @@ you should know them before you deploy:
   both `ROSTER_MASTER_KEY` and a copy of the database can read every stored
   token. Keep them, and their backups, apart. Using Cloud KMS removes the key
   from the server entirely.
-- **An API token is a password.** Anyone holding one can use that owner's
-  connected accounts through Roster, within what the write confirmation allows.
-  Only hashes are stored in the configuration; the token itself lives wherever
+- **An API token is a password, and it approves writes too.** Anyone holding
+  one can use that owner's connected accounts through Roster and approve that
+  owner's writes: the approval page accepts the token, and a client holding it
+  can open its own session and answer its own prompt. That includes an
+  assistant that can read the token, such as an agent with a shell on a machine
+  where the token sits in a configuration file or an environment variable. The
+  prompt protects against a model that cannot reach the token, not against one
+  that can: keep the token out of such an agent's reach, or treat its writes as
+  unconfirmed. Only hashes are stored in the configuration; the token itself lives wherever
   the person put it. The one exception is `ROSTER_TOKEN`, a single token in
   plain form for hosts that deploy from a form (Railway); there it sits in the
   host's settings next to the master key.
@@ -139,7 +145,8 @@ you should know them before you deploy:
   has set that account to `trusted`, which they approve once. A client that cannot
   show that prompt gets a refusal, never a silent write, or, with sign-in on, a
   link to an approval page on this Roster. A client that answers the prompt on
-  the person's behalf defeats it, and Roster cannot tell.
+  the person's behalf defeats it, and Roster cannot tell; so does anything that
+  holds the person's API token (see above).
 - **A remembered browser approves without the token.** The approval page can
   keep a cookie for 30 days so a person need not paste their token each time.
   Anyone using that browser profile can approve that person's pending changes

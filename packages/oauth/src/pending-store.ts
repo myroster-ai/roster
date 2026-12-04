@@ -32,12 +32,23 @@ export class PendingAuthorizationStore {
 
   constructor(
     private readonly clock: Clock,
-    private readonly ttlMs: number = DEFAULT_TTL_MS,
+    readonly ttlMs: number = DEFAULT_TTL_MS,
   ) {}
 
   put(pending: PendingAuthorization): void {
     this.maybeSweep();
     this.entries.set(pending.state, pending);
+  }
+
+  /**
+   * The live authorization for a state, left in place. For a callback that
+   * must first ask the person, before the state is spent.
+   */
+  peek(state: string): PendingAuthorization | undefined {
+    this.maybeSweep();
+    const hit = this.entries.get(state);
+    if (!hit || this.clock.now() - hit.createdAt > this.ttlMs) return undefined;
+    return hit;
   }
 
   /**

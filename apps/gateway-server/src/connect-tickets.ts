@@ -68,10 +68,21 @@ export interface ConnectTarget {
   /** Connector id. */
   provider: string;
   alias: string;
+  /** The flow's `state`, which names the browser's connect cookie. */
+  state: string;
+  /**
+   * That cookie's value. Handed only to the browser that redeems the ticket,
+   * and kept in plain here until then, because that browser needs it; the
+   * pending authorization keeps only its digest. Redeeming drops the ticket.
+   */
+  browserNonce: string;
 }
 
-/** What the confirm page may show about a ticket: everything except the URL. */
-export type ConnectTicketView = Omit<ConnectTarget, 'authorizeUrl'>;
+/** What the confirm page may show about a ticket: who, which provider, which name. */
+export type ConnectTicketView = Pick<ConnectTarget, 'ownerId' | 'provider' | 'alias'>;
+
+/** What redeeming a ticket gives the browser: where to go, and the cookie to carry there. */
+export type BrowserStart = Pick<ConnectTarget, 'authorizeUrl' | 'state' | 'browserNonce'>;
 
 interface Entry extends ConnectTarget {
   createdAt: number;
@@ -120,11 +131,12 @@ export class ConnectTicketStore {
    * checked on the entry itself rather than relying on the sweep, so a stale
    * ticket never resolves even between sweeps.
    */
-  redeem(ticket: string): string | undefined {
+  redeem(ticket: string): BrowserStart | undefined {
     this.maybeSweep();
     const hit = this.live(ticket);
     this.entries.delete(ticket);
-    return hit?.authorizeUrl;
+    if (!hit) return undefined;
+    return { authorizeUrl: hit.authorizeUrl, state: hit.state, browserNonce: hit.browserNonce };
   }
 
   /** The entry, unless it is missing or past its lifetime. */

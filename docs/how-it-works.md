@@ -126,6 +126,14 @@ nothing of yours, but you would be looking at their data. The page tells them
 whose Roster it is, and `roster_list_accounts` shows the email of every
 connected account, so check it after connecting.
 
+Pressing Continue also gives your browser a cookie for this one connection.
+When the provider sends a browser back, Roster connects straight away only if
+it carries that cookie. Any other browser, whether yours on another device or
+someone's you sent the provider's page to, gets a page that names whose Roster
+the account joins, and nothing is saved until the person presses Connect there.
+So a provider's page forwarded to someone else cannot quietly put their account
+under your name.
+
 ## How tokens are stored
 
 Each provider token is encrypted on its own, using envelope encryption:
