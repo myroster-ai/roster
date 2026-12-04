@@ -123,20 +123,32 @@ const MAX_TOOL_CHARS = 80;
 const KEPT_TOOL_END_CHARS = 30;
 
 /**
+ * Remove the characters that change how text reads without being seen.
+ *
+ * Format characters (`\p{Cf}`: bidirectional overrides such as U+202E,
+ * zero-width spaces and joiners) and the rest of Unicode's default-ignorable
+ * set (Hangul fillers, variation selectors, the combining grapheme joiner). An
+ * override can make `gro.elpmaxe@` display as `@example.org`, and a run of
+ * Hangul fillers is a wide blank that does not collapse like spaces do, so it
+ * can push the rest of a line out of view.
+ *
+ * Used for everything a person approves: the prompt and the approval page.
+ */
+export function withoutInvisible(text: string): string {
+  return text.replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}]+/gu, '');
+}
+
+/**
  * Put text on one line: line breaks and control characters become a space, and
- * invisible formatting characters go.
+ * invisible characters go.
  *
  * Everything shown in the prompt passes through here. An argument value is
  * whatever the model sent, and so are an argument's name and the tool name
  * given to `roster_call`; without this, any of them could add lines of its own
- * to the prompt or push the real ones out of view. Format characters (`\p{Cf}`:
- * bidirectional overrides such as U+202E, zero-width spaces and joiners) are
- * removed because they change how the text reads without being seen: an
- * override can make `gro.elpmaxe@` display as `@example.org`.
+ * to the prompt or push the real ones out of view.
  */
 function oneLine(text: string): string {
-  return text
-    .replace(/\p{Cf}+/gu, '')
+  return withoutInvisible(text)
     .replace(/[\s\p{Cc}]+/gu, ' ')
     .trim();
 }
@@ -150,12 +162,16 @@ function oneLine(text: string): string {
  * is approved is the call as sent, not the part on screen.
  */
 function cut(text: string, max: number, keepEnd: number): string {
-  if (text.length <= max) return text;
+  // Counted in characters, not UTF-16 units, so a cut never splits an emoji
+  // or another character outside the Basic Multilingual Plane in two.
+  const chars = Array.from(text);
+  if (chars.length <= max) return text;
   const hidden = (n: number) => `…[${n} not shown]…`;
   // The marker's own length depends on the count; size the head for the
   // longest it can be.
-  const head = max - keepEnd - hidden(text.length).length;
-  return `${text.slice(0, head)}${hidden(text.length - head - keepEnd)}${text.slice(-keepEnd)}`;
+  const head = max - keepEnd - hidden(chars.length).length;
+  const shown = (from: number, to?: number) => chars.slice(from, to).join('');
+  return `${shown(0, head)}${hidden(chars.length - head - keepEnd)}${shown(-keepEnd)}`;
 }
 
 function showArgument(name: string, value: unknown): string {

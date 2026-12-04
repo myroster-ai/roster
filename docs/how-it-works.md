@@ -193,14 +193,15 @@ Approve? Tired of these? Tell your assistant: trust linear work
   long value is cut in the middle, keeping its end (the end of a path names the
   thing acted on), and says how much is not shown, as `…[412 not shown]…`.
   What you approve is the whole call, not the part on screen. Line breaks
-  inside a value are removed, and so are invisible formatting characters (such
-  as a right-to-left override, which can make an address read backwards), so
+  inside a value are removed, and so are invisible characters (such as a
+  right-to-left override, which can make an address read backwards), so
   nothing an argument contains can add to the prompt, push part of it out of
-  view, or read as something else.
+  view, or read as something else. The approval page removes them too.
 - After you approve, Roster reads the account again before writing. If it was
   made read-only meanwhile, or its name now belongs to another account, the
-  write is not made. The same holds for a change approved on the approval
-  page.
+  write is not made. Changing an account's mode, renaming and disconnecting
+  check the same, so a disconnect cannot land on another account that took
+  the name. All of this holds for a change approved on the approval page.
 - A write tool takes only the arguments it declares. Anything else is refused
   before you are asked, because the provider might act on it: Linear's tool
   behind `linear_create_issue` updates an existing issue when given an `id`.

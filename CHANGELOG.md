@@ -11,15 +11,17 @@ always listed under "Changed" or "Removed" with what to do about them.
 
 ### Security
 
-- The approval prompt removes invisible formatting characters from what it
-  shows (a right-to-left override could make an address read backwards), says
-  how much of a long value is cut (`…[412 not shown]…`), and caps a tool
-  name, which `roster_call` takes from the model. An `account` argument that
-  `roster_call` passes on to the provider is now shown.
+- The approval prompt and the approval page remove invisible characters from
+  what they show (a right-to-left override could make an address read
+  backwards). The prompt also says how much of a long value is cut
+  (`…[412 not shown]…`) and caps a tool name, which `roster_call` takes from
+  the model. An `account` argument that `roster_call` passes on to the provider
+  is now shown in both.
 - After a write is approved, Roster reads the account again and does not write
   if it was made read-only meanwhile, or if its name now belongs to another
-  account. A change approved on the approval page is bound to the account by
-  its id, not its name.
+  account. Changing an account's mode, renaming and disconnecting check the
+  same, so a disconnect approved for one account cannot remove another that
+  took its name. This holds for approvals on the approval page too.
 - Roster's own tools now count against the per-person rate limit, and changing
   an account's mode, renaming and disconnecting have a tighter budget of their
   own. Unfinished connections and connect links are capped per person.

@@ -297,6 +297,20 @@ describe('asking for a change from a client that cannot show the prompt', () => 
     expect(approvals.peek(ticket)).toBeDefined();
   });
 
+  it('shows an `account` that roster_call passes on, and no invisible characters', async () => {
+    const res = await callText(client, 'roster_call', {
+      provider: 'linear',
+      account: 'business',
+      tool: 'save_issue',
+      args: { account: 'someone-else', title: 'gro.elpmaxe@\u202Eevil\u200B' },
+    });
+    const ticket = /approve\?t=([A-Za-z0-9_-]+)/.exec(res.text)?.[1] ?? '';
+    const html = await (await page(ticket)).text();
+    expect(html).toContain('<th>account</th><td>someone-else</td>');
+    expect(html).toContain('<td>gro.elpmaxe@evil</td>');
+    expect(html).not.toMatch(/[\u202E\u200B]/);
+  });
+
   it('does nothing without the token, with a wrong one, or posted from another site', async () => {
     const before = upstream.calls.length;
     const { ticket } = await ask();

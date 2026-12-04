@@ -70,6 +70,18 @@ export class AccountService {
   }
 
   /**
+   * The id of the account an alias names now, or undefined. Nothing is
+   * decrypted or refreshed.
+   *
+   * For checking, after a person approved an action on an alias, that the name
+   * still belongs to the same account: a rename and a new connection can hand
+   * the name to another one while the approval waits.
+   */
+  async accountIdOf(key: AliasKey): Promise<string | undefined> {
+    return (await this.deps.directory.findByAlias(key))?.id;
+  }
+
+  /**
    * Decrypt the stored tokens so a caller can revoke them at the provider,
    * immediately before disconnecting.
    *

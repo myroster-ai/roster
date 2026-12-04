@@ -49,7 +49,13 @@ export class PendingAuthorizationStore {
     this.entries.set(pending.state, pending);
   }
 
-  /** Drop the owner's oldest authorizations until one more fits under the cap. */
+  /**
+   * Drop the owner's oldest authorizations until one more fits under the cap.
+   *
+   * A scan of the whole map, unlike the sweep (see `maybeSweep`), but the cap
+   * is what bounds the map: at most MAX_PENDING_PER_OWNER for each person who
+   * can use this Roster, so no one client can make it long.
+   */
   private makeRoomFor(ownerId: string): void {
     const own = [...this.entries.values()].filter((p) => p.ownerId === ownerId);
     if (own.length < MAX_PENDING_PER_OWNER) return;

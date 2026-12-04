@@ -20,8 +20,9 @@
 import { describe, expect, it } from 'vitest';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { createRosterServer } from '../src/server';
-import type { WriteConfirmer, WriteRequest } from '../src/write-gate';
+import { DEFAULT_RATE_LIMITS, RateLimiter } from '../src/rate-limit';
+import { createRosterServer, type RosterServerDeps } from '../src/server';
+import type { ApprovalOutcome, WriteConfirmer, WriteRequest } from '../src/write-gate';
 import { makeHarness } from './harness';
 
 const OWNER = '00000000-0000-4000-8000-0000000000dd';
@@ -38,7 +39,7 @@ class SpyConfirmer implements WriteConfirmer {
   }
 }
 
-async function harness(confirmWrite?: WriteConfirmer) {
+async function harness(confirmWrite?: WriteConfirmer, extra: Partial<RosterServerDeps> = {}) {
   const h = makeHarness();
   await h.connect.connect({
     ownerId: OWNER,
@@ -68,7 +69,10 @@ async function harness(confirmWrite?: WriteConfirmer) {
         accessExpiresAt: null,
       },
     });
-  const server = createRosterServer({ ownerId: OWNER, confirmWrite }, { accounts: h.accounts });
+  const server = createRosterServer(
+    { ownerId: OWNER, confirmWrite },
+    { accounts: h.accounts, ...extra },
+  );
   const [ct, st] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: 'test', version: '0.0.0' });
   await Promise.all([server.connect(st), client.connect(ct)]);
@@ -260,5 +264,91 @@ describe('read-only management tools are not gated', () => {
     await call(client, 'roster_list_accounts', {});
     await call(client, 'roster_list_providers', {});
     expect(confirmer.seen).toHaveLength(0);
+  });
+});
+
+describe('the account, between approval and the action', () => {
+  /** While the person is asked, "business" is renamed and the name given to another account. */
+  const swapDuringPrompt = (
+    approved: boolean,
+    h: { current?: Awaited<ReturnType<typeof harness>> },
+    keep: { perform?: () => Promise<ApprovalOutcome> },
+  ): WriteConfirmer => ({
+    confirm: async (req) => {
+      keep.perform = req.perform;
+      const { accounts, connectAnother } = h.current!;
+      await accounts.rename({ ownerId: OWNER, provider: 'linear', alias: 'business' }, 'old');
+      await connectAnother('business', 'u_2');
+      return approved ? { approved: true } : { approved: false, reason: 'Waiting on the page.' };
+    },
+  });
+
+  const emails = async (accounts: Awaited<ReturnType<typeof harness>>['accounts']) =>
+    (await accounts.listAccounts(OWNER)).map((a) => `${a.alias}=${a.accountEmail}`).sort();
+
+  it('does not disconnect another account that took the name while the prompt waited', async () => {
+    const h: { current?: Awaited<ReturnType<typeof harness>> } = {};
+    h.current = await harness(swapDuringPrompt(true, h, {}));
+    const res = await call(h.current.client, 'roster_disconnect_account', {
+      provider: 'linear',
+      account: 'business',
+    });
+    expect(res.isError).toBe(true);
+    expect(res.text).toContain('no longer the account this was approved for');
+    expect(await emails(h.current.accounts)).toEqual([
+      'business=business@example.com',
+      'old=work@example.com',
+    ]);
+  });
+
+  it('does the same on the approval page', async () => {
+    const h: { current?: Awaited<ReturnType<typeof harness>> } = {};
+    const keep: { perform?: () => Promise<ApprovalOutcome> } = {};
+    h.current = await harness(swapDuringPrompt(false, h, keep));
+    await call(h.current.client, 'roster_disconnect_account', {
+      provider: 'linear',
+      account: 'business',
+    });
+    const outcome = await keep.perform!();
+    expect(outcome.ok).toBe(false);
+    expect(outcome.detail).toContain('no longer the account this was approved for');
+    expect(await emails(h.current.accounts)).toHaveLength(2);
+  });
+
+  it('acts from the approval page when nothing changed', async () => {
+    const keep: { perform?: () => Promise<ApprovalOutcome> } = {};
+    const { client, accounts } = await harness({
+      confirm: async (req) => {
+        keep.perform = req.perform;
+        return { approved: false, reason: 'Waiting on the page.' };
+      },
+    });
+    await call(client, 'roster_set_account_mode', {
+      provider: 'linear',
+      account: 'business',
+      mode: 'read-only',
+    });
+    expect((await keep.perform!()).ok).toBe(true);
+    expect((await accounts.listAccounts(OWNER))[0]?.writeMode).toBe('read-only');
+  });
+});
+
+describe('account changes are rate limited', () => {
+  it('refuses past the budget before anyone is asked, and leaves reads alone', async () => {
+    const confirmer = new SpyConfirmer(true);
+    const rateLimiter = new RateLimiter({
+      ...DEFAULT_RATE_LIMITS,
+      perOwnerAccountChange: { capacity: 1, refillPerMinute: 1 },
+    });
+    const { client } = await harness(confirmer, { rateLimiter });
+    const setMode = (mode: string) =>
+      call(client, 'roster_set_account_mode', { provider: 'linear', account: 'business', mode });
+
+    expect((await setMode('read-only')).isError).toBe(false);
+    const refused = await setMode('ask');
+    expect(refused.isError).toBe(true);
+    expect(refused.text).toContain('Too many account changes');
+    expect(confirmer.seen).toHaveLength(1);
+    expect((await call(client, 'roster_list_accounts', {})).isError).toBe(false);
   });
 });

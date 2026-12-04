@@ -26,6 +26,7 @@ import {
   confirmationMessage,
   describeAccount,
   summariseWrite,
+  type ApprovalOutcome,
   type WriteConfirmer,
   type WriteRequest,
 } from '../src/write-gate';
@@ -91,9 +92,12 @@ async function harness(opts: { accountEmail?: string | null } = {}) {
   });
 
   const calls: string[] = [];
+  /** The access token each upstream call carried. */
+  const tokens: string[] = [];
   const upstream: UpstreamCaller = {
     call: async (r) => {
       calls.push(r.tool);
+      tokens.push(r.accessToken);
       return { content: [{ type: 'text', text: '{"ok":true}' }], isError: false };
     },
   };
@@ -116,7 +120,22 @@ async function harness(opts: { accountEmail?: string | null } = {}) {
         accessExpiresAt: null,
       },
     });
-  return { router, calls, accounts, connectAnother };
+  /** Sign "business" in again: same account, new access token. */
+  const renewToken = (accessToken: string) =>
+    new ConnectService({ directory: dir, wrapper }).connect({
+      ownerId: OWNER,
+      provider: 'fake',
+      alias: 'business',
+      token: {
+        providerAccountId: 'acct-1',
+        accountEmail: 'work@example.test',
+        scopes: [],
+        accessToken,
+        refreshToken: null,
+        accessExpiresAt: null,
+      },
+    });
+  return { router, calls, tokens, accounts, connectAnother, renewToken };
 }
 
 describe('write gate', () => {
@@ -619,6 +638,20 @@ describe('what the prompt cannot hide', () => {
     expect(line).toContain('subject: payment');
   });
 
+  it('removes the other invisible characters too, such as fillers and variation selectors', () => {
+    // U+3164 renders as a wide blank that does not collapse like spaces do.
+    const line = argsLine({ body: `${'\u3164'.repeat(75)}pay\u034Fme\uFE0Fnt\u115F` });
+    expect(line).toBe('Arguments (1): body: payment');
+  });
+
+  it('never splits a character when it cuts', () => {
+    const line = argsLine({ body: '😀'.repeat(300) });
+    expect(line).toContain('not shown');
+    // A cut through a pair would leave half of it alone.
+    const loneHalf = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
+    expect(loneHalf.test(line)).toBe(false);
+  });
+
   it('says how much of a long value is not shown', () => {
     const line = argsLine({ body: `${'a'.repeat(100)}${'MIDDLE'.repeat(100)}${'z'.repeat(100)}` });
     const hidden = /…\[(\d+) not shown\]…/.exec(line);
@@ -698,14 +731,45 @@ describe('the account, between approval and the write', () => {
     expect(calls).toEqual([]);
   });
 
-  it('writes when nothing changed', async () => {
-    const { router, calls } = await harness();
+  it('writes when nothing changed, with the token as it is after approval', async () => {
+    const { router, calls, tokens, renewToken } = await harness();
+    const confirmer: WriteConfirmer = {
+      confirm: async () => {
+        await renewToken('fake_renewed87654321');
+        return { approved: true };
+      },
+    };
     const res = await router.call(
       'fake_create',
       { account: 'business', title: 'x' },
-      { ownerId: OWNER, confirmWrite: recordingConfirmer({ approved: true }).confirmer },
+      { ownerId: OWNER, confirmWrite: confirmer },
     );
     expect(res.isError).toBe(false);
     expect(calls).toEqual(['fake_create']);
+    expect(tokens).toEqual(['fake_renewed87654321']);
+  });
+
+  it('does not write from the approval page to another account that took the name', async () => {
+    const { router, calls, accounts, connectAnother } = await harness();
+    let perform: (() => Promise<ApprovalOutcome>) | undefined;
+    await router.call(
+      'fake_create',
+      { account: 'business', title: 'x' },
+      {
+        ownerId: OWNER,
+        confirmWrite: {
+          confirm: async (req) => {
+            perform = req.perform;
+            return { approved: false, reason: 'Waiting on the page.' };
+          },
+        },
+      },
+    );
+    await accounts.rename({ ownerId: OWNER, provider: 'fake', alias: 'business' }, 'old');
+    await connectAnother('business');
+    const outcome = await perform!();
+    expect(outcome.ok).toBe(false);
+    expect(outcome.detail).toContain('is no longer the account this change was approved for');
+    expect(calls).toEqual([]);
   });
 });
