@@ -41,6 +41,12 @@ always listed under "Changed" or "Removed" with what to do about them.
 
 ### Changed
 
+- The confirmation prompt waits 4 minutes for an answer instead of 60 seconds,
+  so a person working in another session can come back to it. A proxy of your
+  own in front of Roster has to keep a silent response open that long.
+- The prompt's last line says how to stop being asked for that account ("Tired of these? Tell your assistant: trust linear work"), and a prompt nobody answered tells the
+  assistant it can offer that. Neither appears for `roster_call` or the account
+  tools, which ask on a trusted account too.
 - A trusted account now also runs its connector's listed deletes without
   asking: on Linear, deleting a comment or a project update and removing an
   attachment; on ClickUp, deleting a task, comment or chat message; on Notion,

@@ -173,6 +173,8 @@ export class ConnectorRouter {
             // forwarded: "roster_call" says nothing about what will happen.
             tool: name === ROSTER_CALL ? `${resolved.upstreamTool} (through ${ROSTER_CALL})` : name,
             args: forwardArgs,
+            // Trust would skip this prompt for the tool, so the prompt can say so.
+            trustable: name !== ROSTER_CALL,
             // For a change approved later on a page. The account is resolved
             // again then, so an access token that expired meanwhile is renewed,
             // and the owner is still the one from this verified call.
