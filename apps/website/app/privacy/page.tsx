@@ -10,7 +10,7 @@ import { links, shareImage, site } from '@/site.config';
  * parts", "How tokens are stored"), and what the site loads is public/_headers.
  * The OAuth consent screen of anyone who runs Roster with Gmail can link here,
  * so the Google section describes the Gmail connector as built: its scopes and
- * its six tools.
+ * its nine tools.
  */
 
 const title = 'Privacy';
@@ -99,12 +99,13 @@ export default function Privacy() {
             <ul className="mt-5 space-y-3.5">
               <Item>see your email address, to label the account;</Item>
               <Item>read your mail and labels;</Item>
-              <Item>create drafts.</Item>
+              <Item>create, change and delete drafts.</Item>
             </ul>
             <P>
               Google’s permission for drafts also covers sending, because Google has no narrower
-              one. Roster has no tool that sends, deletes, archives or changes mail; the only change
-              it can make is a new draft, and it asks you before making one.
+              one. Roster has no tool that sends, deletes, archives or changes mail; the only
+              changes it can make are to drafts: creating, changing or deleting one. It asks you
+              before each, unless you have chosen to trust that account.
             </P>
             <P>
               Roster uses Gmail data only to answer the requests you make through your assistant. It

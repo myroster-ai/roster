@@ -29,37 +29,13 @@
  */
 
 import { defineConnector } from '@roster/connector-sdk';
-
-const schema =
-  (additionalProperties: boolean) =>
-  (properties: Record<string, unknown>, required: string[] = []) => ({
-    type: 'object',
-    properties,
-    ...(required.length ? { required } : {}),
-    additionalProperties,
-  });
-/** Reads: the named fields, plus anything else ClickUp accepts. */
-const open = schema(true);
-/** Writes: exactly the named fields. */
-const closed = schema(false);
-
-const workspaceId = {
-  type: 'string',
-  description: 'Workspace ID (digits). Only needed when this account covers several workspaces.',
-};
-const taskId = { type: 'string', description: "Task ID, or a custom ID such as 'DEV-1234'." };
-const strings = (description: string) => ({
-  type: 'array',
-  items: { type: 'string' },
-  description,
-});
-const people = strings('"me", emails, usernames or user IDs.');
-const date = (what: string) => ({
-  type: 'string',
-  description:
-    `${what}, YYYY-MM-DD or YYYY-MM-DD HH:MM. For "today" or "tomorrow", call ` +
-    'clickup_get_user first: its current_time is in the account’s own timezone.',
-});
+import { tasksTools } from './tools/tasks';
+import { commentsTools } from './tools/comments';
+import { chatTools } from './tools/chat';
+import { docsTools } from './tools/docs';
+import { structureTools } from './tools/structure';
+import { timeTools } from './tools/time';
+import { peopleTools } from './tools/people';
 
 export const clickupConnector = defineConnector({
   id: 'clickup',
@@ -116,196 +92,12 @@ export const clickupConnector = defineConnector({
     },
   },
   tools: [
-    {
-      name: 'clickup_search',
-      description:
-        'Search tasks, docs, chats and other content by keyword. When the answer has ' +
-        'next_cursor, call again with it to get the rest.',
-      inputSchema: open({
-        keywords: { type: 'string', description: 'Specific keywords.' },
-        filters: {
-          type: 'object',
-          description: 'E.g. {"assignees": ["me"], "asset_types": ["task"]}.',
-        },
-        count: { type: 'number', description: 'Results per page.' },
-        cursor: { type: 'string', description: 'next_cursor from the previous answer.' },
-        workspace_id: workspaceId,
-      }),
-    },
-    {
-      name: 'clickup_filter_tasks',
-      description:
-        'List tasks by list, status, assignee, tag or due date. About 100 per call: when ' +
-        'has_more is true, call again with page set to next_page.',
-      inputSchema: open({
-        list_ids: strings('List IDs.'),
-        space_ids: strings('Space IDs.'),
-        statuses: strings('Status names.'),
-        assignees: people,
-        tags: strings('Tag names.'),
-        due_date_from: date('Due on or after'),
-        due_date_to: date('Due on or before'),
-        include_closed: { type: 'boolean', description: 'Include closed tasks.' },
-        page: { type: 'number', description: 'next_page from the previous answer.' },
-        workspace_id: workspaceId,
-      }),
-    },
-    {
-      name: 'clickup_get_task',
-      description:
-        'Read one task. Large sections come back as counts unless named in include, e.g. ' +
-        '["description", "subtasks", "custom_fields"].',
-      inputSchema: open(
-        {
-          task_id: taskId,
-          include: strings('Sections to return in full.'),
-          workspace_id: workspaceId,
-        },
-        ['task_id'],
-      ),
-    },
-    {
-      name: 'clickup_get_task_comments',
-      description: 'Read the comments on a task.',
-      inputSchema: open({ task_id: taskId, workspace_id: workspaceId }, ['task_id']),
-    },
-    {
-      name: 'clickup_get_workspace_hierarchy',
-      description: 'List the spaces, folders and lists in the workspace, to find where tasks live.',
-      inputSchema: open({
-        max_depth: {
-          type: 'string',
-          enum: ['0', '1', '2'],
-          description: '"0" spaces, "1" and folders, "2" and lists (the default).',
-        },
-        cursor: { type: 'string', description: 'next_cursor from the previous answer.' },
-        workspace_id: workspaceId,
-      }),
-    },
-    {
-      name: 'clickup_get_list',
-      description: 'Read a list by ID or name: its ID, space and statuses.',
-      inputSchema: open({
-        list_id: { type: 'string', description: 'List ID.' },
-        list_name: { type: 'string', description: 'List name, as shown in ClickUp.' },
-        workspace_id: workspaceId,
-      }),
-    },
-    {
-      name: 'clickup_list_document_pages',
-      description: 'List the pages of a ClickUp doc, without their content.',
-      inputSchema: open(
-        {
-          document_id: { type: 'string', description: "Doc ID, e.g. 'ad-909705'." },
-          workspace_id: workspaceId,
-        },
-        ['document_id'],
-      ),
-    },
-    {
-      name: 'clickup_get_document_pages',
-      description: 'Read the content of pages in a ClickUp doc.',
-      inputSchema: open(
-        {
-          document_id: { type: 'string', description: "Doc ID, e.g. 'ad-909705'." },
-          page_ids: strings('Page IDs, from clickup_list_document_pages.'),
-          content_format: { type: 'string', enum: ['text/md', 'text/plain'] },
-          workspace_id: workspaceId,
-        },
-        ['document_id', 'page_ids'],
-      ),
-    },
-    {
-      name: 'clickup_find_member_by_name',
-      description: 'Find a workspace member by name or email, e.g. to get their user ID.',
-      inputSchema: open(
-        {
-          name_or_email: { type: 'string', description: 'Name, username or email.' },
-          workspace_id: workspaceId,
-        },
-        ['name_or_email'],
-      ),
-    },
-    {
-      name: 'clickup_get_user',
-      description:
-        'Who this account is, and the current date and time in its ClickUp timezone. Call it ' +
-        'before turning "today" or "this week" into a date.',
-      inputSchema: open({ workspace_id: workspaceId }),
-    },
-    {
-      name: 'clickup_create_task',
-      description:
-        'Create a task in a list. Find the list ID first (clickup_get_list by name). Tags ' +
-        'that do not exist yet are created.',
-      mutates: true,
-      destructive: false,
-      inputSchema: closed(
-        {
-          name: { type: 'string', description: 'Task name.' },
-          list_id: { type: 'string', description: 'List ID.' },
-          markdown_description: { type: 'string', description: 'Description, in Markdown.' },
-          status: { type: 'string', description: 'Status name. Omit for the list’s default.' },
-          priority: { type: 'string', enum: ['urgent', 'high', 'normal', 'low'] },
-          due_date: date('Due date'),
-          start_date: date('Start date'),
-          assignees: people,
-          tags: strings('Tag names.'),
-          parent: { type: 'string', description: 'Parent task ID, to create a subtask.' },
-          time_estimate: { type: 'string', description: "Minutes, e.g. '90'." },
-          task_type: { type: 'string', description: "Task type name, e.g. 'Bug'." },
-          workspace_id: workspaceId,
-        },
-        ['name', 'list_id'],
-      ),
-    },
-    {
-      name: 'clickup_update_task',
-      description:
-        'Change a task: name, description, status, priority, dates, assignees, type or ' +
-        'parent. Pass only what changes. "none" clears priority or a date.',
-      mutates: true,
-      // Overwrites the description, and can clear dates and priority.
-      destructive: true,
-      inputSchema: closed(
-        {
-          task_id: taskId,
-          name: { type: 'string' },
-          markdown_description: {
-            type: 'string',
-            description: 'The whole new description, in Markdown.',
-          },
-          status: { type: 'string', description: 'A status of the task’s list.' },
-          priority: { type: 'string', enum: ['urgent', 'high', 'normal', 'low', 'none'] },
-          due_date: date('Due date, or "none" to clear'),
-          start_date: date('Start date, or "none" to clear'),
-          assignees: people,
-          time_estimate: { type: 'string', description: "Minutes, e.g. '90'." },
-          task_type: { type: 'string', description: "Task type name, or 'none'." },
-          parent: { type: 'string', description: 'Parent task ID, to nest it.' },
-          workspace_id: workspaceId,
-        },
-        ['task_id'],
-      ),
-    },
-    {
-      name: 'clickup_create_comment',
-      description:
-        'Comment on a task, list or view, or reply to a comment (reply_to_id). Markdown. To ' +
-        'mention someone, write [@Name](#user_mention#<user id>).',
-      mutates: true,
-      destructive: false,
-      inputSchema: closed(
-        {
-          comment_text: { type: 'string', description: 'The comment, in Markdown.' },
-          entity_type: { type: 'string', enum: ['task', 'list', 'view'] },
-          entity_id: { type: 'string', description: 'ID of the task, list or view.' },
-          reply_to_id: { type: 'string', description: 'Comment to reply to.' },
-          notify_all: { type: 'boolean', description: 'Notify all assignees.' },
-          workspace_id: workspaceId,
-        },
-        ['comment_text'],
-      ),
-    },
+    ...tasksTools,
+    ...commentsTools,
+    ...chatTools,
+    ...docsTools,
+    ...structureTools,
+    ...timeTools,
+    ...peopleTools,
   ],
 });

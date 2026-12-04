@@ -7,7 +7,12 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { MAX_BODY_CHARS, createGmailAdapter, gmailConnector } from '../src/index';
+import {
+  MAX_ATTACHMENT_BYTES,
+  MAX_BODY_CHARS,
+  createGmailAdapter,
+  gmailConnector,
+} from '../src/index';
 
 const TOKEN = 'ya29.a0-test-access-token';
 const API = 'https://gmail.googleapis.com/gmail/v1/users/me';
@@ -36,7 +41,11 @@ function gmail(routes: Record<string, Handler | { status: number; body: unknown 
     const route = routes[url.pathname.replace('/gmail/v1/users/me', '')];
     if (!route)
       return new Response(JSON.stringify({ error: { message: 'Not Found' } }), { status: 404 });
-    if (typeof route === 'function') return Response.json(route(url, init));
+    if (typeof route === 'function') {
+      const answer = route(url, init);
+      // null stands for Gmail's empty 204, as a delete answers.
+      return answer === null ? new Response(null, { status: 204 }) : Response.json(answer);
+    }
     return new Response(JSON.stringify(route.body), { status: route.status });
   });
   const call = (tool: string, args: Record<string, unknown> = {}) =>
@@ -389,6 +398,167 @@ describe('creating a draft', () => {
     expect(mime).toContain('In-Reply-To: <orig@mail>\r\n');
     expect(mime).toContain('References: <older@mail> <orig@mail>\r\n');
     expect(mime).toContain('Subject: Re: Lunch?\r\n');
+  });
+});
+
+describe('changing and deleting a draft', () => {
+  /** The draft the reply test left: in thread t9, replying to <orig@mail>. */
+  const existing = () => ({
+    id: 'r-1',
+    message: {
+      id: 'm1',
+      threadId: 't9',
+      payload: {
+        headers: [
+          { name: 'In-Reply-To', value: '<orig@mail>' },
+          { name: 'References', value: '<older@mail> <orig@mail>' },
+          { name: 'Subject', value: 'Re: Lunch?' },
+        ],
+      },
+    },
+  });
+
+  function mimeOfPut(seen: Seen[]): string {
+    const put = seen.find((s) => s.method === 'PUT')!;
+    return Buffer.from(
+      (put.body as { message: { raw: string } }).message.raw,
+      'base64url',
+    ).toString('utf8');
+  }
+
+  it('replaces the content and keeps the draft a reply, in its thread', async () => {
+    const { call, seen } = gmail({
+      '/drafts/r-1': (_url, init) =>
+        init.method === 'PUT' ? { id: 'r-1', message: { id: 'm2', threadId: 't9' } } : existing(),
+    });
+    const result = json(
+      await call('update_draft', { draftId: 'r-1', to: ['amy@example.com'], body: 'No' }),
+    );
+    expect(result).toEqual({
+      draftId: 'r-1',
+      messageId: 'm2',
+      threadId: 't9',
+      note: 'The draft was replaced. Nothing was sent.',
+    });
+    const put = seen.find((s) => s.method === 'PUT')!;
+    expect(put.body).toMatchObject({ id: 'r-1', message: { threadId: 't9' } });
+    const mime = mimeOfPut(seen);
+    expect(mime).toContain('To: amy@example.com\r\n');
+    expect(mime).toContain('In-Reply-To: <orig@mail>\r\n');
+    expect(mime).toContain('References: <older@mail> <orig@mail>\r\n');
+    // No subject given keeps the one it had.
+    expect(mime).toContain('Subject: Re: Lunch?\r\n');
+  });
+
+  it('refuses a bad address before asking Gmail anything', async () => {
+    const { call, seen } = gmail({ '/drafts/r-1': existing });
+    const result = await call('update_draft', { draftId: 'r-1', to: ['Amy <amy@example.com>'] });
+    expect(result.isError).toBe(true);
+    expect(seen).toHaveLength(0);
+  });
+
+  it('says a draft from another mailbox is not there, and changes nothing', async () => {
+    const { call, seen } = gmail({});
+    const result = await call('update_draft', { draftId: 'r-404', body: 'x' });
+    expect(result.isError).toBe(true);
+    expect(text(result)).toContain('Nothing was changed. There is no draft "r-404"');
+    expect(seen.some((s) => s.method === 'PUT')).toBe(false);
+  });
+
+  it('deletes a draft, taking Gmail’s empty answer as done', async () => {
+    const { call, seen } = gmail({ '/drafts/r-1': () => null });
+    expect(json(await call('delete_draft', { draftId: 'r-1' }))).toEqual({
+      draftId: 'r-1',
+      note: 'The draft was deleted. Mail that was sent is not affected.',
+    });
+    expect(seen.map((s) => `${s.method} ${s.url.pathname}`)).toEqual([
+      'DELETE /gmail/v1/users/me/drafts/r-1',
+    ]);
+  });
+});
+
+describe('reading an attachment', () => {
+  const withParts = (parts: object[]) => () =>
+    message('m1', {}, { mimeType: 'multipart/mixed', partId: '', parts });
+
+  it('returns a text attachment, found by partId and fetched by its current id', async () => {
+    const { call, seen } = gmail({
+      '/messages/m1': withParts([
+        { partId: '0', mimeType: 'text/plain', body: { data: b64('See attached.') } },
+        {
+          partId: '1',
+          mimeType: 'text/csv',
+          filename: 'q3.csv',
+          body: { attachmentId: 'fresh-id', size: 12 },
+        },
+      ]),
+      '/messages/m1/attachments/fresh-id': () => ({ data: b64('a,b\n1,2\n'), size: 12 }),
+    });
+    expect(json(await call('get_attachment', { messageId: 'm1', partId: '1' }))).toEqual({
+      filename: 'q3.csv',
+      mimeType: 'text/csv',
+      size: 12,
+      text: 'a,b\n1,2\n',
+    });
+    expect(seen[0]!.url.searchParams.get('format')).toBe('full');
+  });
+
+  it('lists attachments with the partId that reads them', async () => {
+    const { call } = gmail({
+      '/messages/m1': withParts([
+        {
+          partId: '1',
+          mimeType: 'text/csv',
+          filename: 'q3.csv',
+          body: { attachmentId: 'x', size: 12 },
+        },
+      ]),
+    });
+    expect(json(await call('get_message', { messageId: 'm1' })).attachments).toEqual([
+      { filename: 'q3.csv', mimeType: 'text/csv', size: 12, partId: '1' },
+    ]);
+  });
+
+  it('does not return a binary file, and says to open it in Gmail', async () => {
+    const { call, seen } = gmail({
+      '/messages/m1': withParts([
+        {
+          partId: '1',
+          mimeType: 'application/pdf',
+          filename: 'invoice.pdf',
+          body: { attachmentId: 'a', size: 9 },
+        },
+      ]),
+    });
+    const result = await call('get_attachment', { messageId: 'm1', partId: '1' });
+    expect(result.isError).toBe(true);
+    expect(text(result)).toContain('Roster returns text attachments only');
+    expect(seen.some((s) => s.url.pathname.includes('/attachments/'))).toBe(false);
+  });
+
+  it('does not download an attachment over the size limit', async () => {
+    const { call, seen } = gmail({
+      '/messages/m1': withParts([
+        {
+          partId: '1',
+          mimeType: 'text/plain',
+          filename: 'big.log',
+          body: { attachmentId: 'a', size: MAX_ATTACHMENT_BYTES + 1 },
+        },
+      ]),
+    });
+    expect((await call('get_attachment', { messageId: 'm1', partId: '1' })).isError).toBe(true);
+    expect(seen.some((s) => s.url.pathname.includes('/attachments/'))).toBe(false);
+  });
+
+  it('says which part is missing, and refuses a partId that is not one', async () => {
+    const { call } = gmail({ '/messages/m1': withParts([]) });
+    expect(text(await call('get_attachment', { messageId: 'm1', partId: '4' }))).toContain(
+      'has no attachment at partId "4"',
+    );
+    expect(text(await call('get_attachment', { messageId: 'm1', partId: '../x' }))).toContain(
+      'partId is required',
+    );
   });
 });
 

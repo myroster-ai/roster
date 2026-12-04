@@ -11,6 +11,21 @@ always listed under "Changed" or "Removed" with what to do about them.
 
 ### Added
 
+- ClickUp: 66 tools, up from 13. Everything ClickUp's server offers except
+  its bulk operator (one call can change anything, which no prompt can show),
+  ClickUp Brain's AI skills and an old alias: deleting, moving and merging
+  tasks, tags, dependencies and links, attachments, editing and deleting
+  comments, chat, docs, folders and lists, custom fields, time tracking,
+  reminders and Personal Priorities.
+- Notion: 56 tools, up from 9. Everything Notion's server offers except its
+  own AI features (agents, AI skills, memory, the sidebar): listing private,
+  shared, favorite and recent pages, moving, duplicating, trashing and
+  restoring pages and databases, creating and changing databases and views,
+  editing and resolving comments, suggested edits, page history and
+  restoring a past version, files, meeting notes and Notion Calendar.
+- Gmail: changing and deleting drafts, and reading text attachments
+  (`gmail_update_draft`, `gmail_delete_draft`, `gmail_get_attachment`). Roster
+  still cannot send, and cannot delete or change received mail.
 - Linear: 14 more tools, 40 in all. Initiatives (list, read, create, change),
   project labels, templates (and starting an issue or project from one),
   reading an issue's attachments and removing one, editing and deleting
@@ -33,9 +48,11 @@ always listed under "Changed" or "Removed" with what to do about them.
   assistant it can offer that. Neither appears for `roster_call` or the account
   tools, which ask on a trusted account too.
 - A trusted account now also runs its connector's listed deletes without
-  asking: on Linear, deleting a comment or a project update, and removing an
-  attachment. The prompt that turns trust on now says "changes AND DELETES".
-  To keep deletes asking, set the account back to `ask`.
+  asking: on Linear, deleting a comment or a project update and removing an
+  attachment; on ClickUp, deleting a task, comment or chat message; on Notion,
+  moving pages and databases to Trash; on Gmail, deleting a draft. The prompt
+  that turns trust on now says "changes AND DELETES". To keep deletes asking,
+  set the account back to `ask`.
 
 ### Fixed
 

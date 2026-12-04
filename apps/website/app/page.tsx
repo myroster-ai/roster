@@ -166,7 +166,8 @@ function Writes() {
           </h2>
           <p className="mt-6 max-w-md text-lg leading-relaxed text-ink/75">
             Before every write, you see the account and exactly what will be written. Decline, or no
-            answer, means no.
+            answer, means no. An account your agents work in can be trusted once instead, until you
+            take it back.
           </p>
         </div>
         <ApprovalPrompt />
@@ -257,23 +258,23 @@ const connectors = [
   {
     name: 'Notion',
     status: 'Ready',
-    body: 'Pages, databases and comments, one workspace per name.',
+    body: 'Pages, databases, comments, meeting notes and calendar, one workspace per name.',
     note: 'Nothing to set up.',
-    tools: 9,
+    tools: 56,
   },
   {
     name: 'ClickUp',
     status: 'Ready',
-    body: 'Tasks, lists, docs and comments, one login per name.',
+    body: 'Tasks, docs, chat and time tracking, one login per name.',
     note: 'Nothing to set up.',
-    tools: 13,
+    tools: 66,
   },
   {
     name: 'Gmail',
     status: 'Ready',
-    body: 'Read and draft. It cannot send or delete.',
+    body: 'Read mail and write drafts. It cannot send, or delete mail.',
     note: 'Needs a Google OAuth client of your own. Personal Gmail accounts reconnect weekly.',
-    tools: 6,
+    tools: 9,
   },
 ];
 

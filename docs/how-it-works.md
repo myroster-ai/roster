@@ -30,7 +30,7 @@ the tokens are protected, and where that protection ends.
 - **The apps** are reached through their own official remote MCP servers where
   anyone can use them: Linear, Cloudflare, Craft, Notion and ClickUp. Gmail is the exception. Google's Gmail
   MCP server is a preview that each Google Cloud project must be enrolled in, so
-  Roster calls the regular Gmail API instead, for its six tools only.
+  Roster calls the regular Gmail API instead, for its nine tools only.
 
 There is nothing else: no hosted service, no account with us, no telemetry.
 
@@ -363,10 +363,11 @@ the configuration in [Deployment](deployment.md).
 Every tool in the list carries MCP tool annotations:
 
 - `readOnlyHint` is true exactly for the tools Roster does not ask about.
-- `destructiveHint` is true for the tools that can delete or overwrite:
-  `clickup_update_task`, `cloudflare_change`, `craft_write`, every `linear_update_*`
-  and `linear_delete_*` tool, `notion_update_page`, `roster_call` and
-  `roster_disconnect_account`.
+- `destructiveHint` is true for the tools that can delete or overwrite: the
+  ones that update, delete, remove, move, merge or restore something (such as
+  `linear_update_issue`, `clickup_delete_task` or `notion_move_pages`), and
+  `cloudflare_change`, `craft_write`, `roster_call` and
+  `roster_disconnect_account`. The tests hold the full list.
 - `openWorldHint` is true for every tool that talks to a connected app.
 
 They are hints for clients and directories. Roster does not rely on them: the

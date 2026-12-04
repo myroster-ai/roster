@@ -1,0 +1,487 @@
+{
+  "_note": "Tool names, argument names and required arguments of ClickUp's MCP server (mcp.clickup.com/mcp), from its tools/list on 2026-12-03. Names only: no descriptions, no account data.",
+  "tools": {
+    "clickup_add_tag_to_task": {
+      "properties": ["tag_name", "task_id", "workspace_id"],
+      "required": ["tag_name", "task_id"]
+    },
+    "clickup_add_task_dependency": {
+      "properties": ["depends_on", "task_id", "type", "workspace_id"],
+      "required": ["depends_on", "task_id", "type"]
+    },
+    "clickup_add_task_link": {
+      "properties": ["links_to", "task_id", "workspace_id"],
+      "required": ["links_to", "task_id"]
+    },
+    "clickup_add_task_to_list": {
+      "properties": ["list_id", "task_id", "workspace_id"],
+      "required": ["list_id", "task_id"]
+    },
+    "clickup_add_time_entry": {
+      "properties": [
+        "billable",
+        "description",
+        "duration",
+        "end_time",
+        "start",
+        "tags",
+        "task_id",
+        "workspace_id"
+      ],
+      "required": ["start", "task_id"]
+    },
+    "clickup_attach_task_file": {
+      "properties": [
+        "auth_header",
+        "file_data",
+        "file_name",
+        "file_url",
+        "task_id",
+        "workspace_id"
+      ],
+      "required": ["task_id"]
+    },
+    "clickup_create_comment": {
+      "properties": [
+        "assignee",
+        "comment_text",
+        "entity_id",
+        "entity_type",
+        "notify_all",
+        "reply_to_id",
+        "workspace_id"
+      ],
+      "required": ["comment_text"]
+    },
+    "clickup_create_document": {
+      "properties": ["create_page", "name", "parent", "visibility", "workspace_id"],
+      "required": ["create_page", "name", "parent", "visibility"]
+    },
+    "clickup_create_document_page": {
+      "properties": [
+        "content",
+        "content_format",
+        "document_id",
+        "name",
+        "parent_page_id",
+        "sub_title",
+        "workspace_id"
+      ],
+      "required": ["content", "document_id", "name"]
+    },
+    "clickup_create_folder": {
+      "properties": ["name", "space_id", "space_name", "workspace_id"],
+      "required": ["name"]
+    },
+    "clickup_create_list": {
+      "properties": [
+        "assignee",
+        "content",
+        "due_date",
+        "name",
+        "priority",
+        "space_id",
+        "space_name",
+        "status",
+        "workspace_id"
+      ],
+      "required": ["name"]
+    },
+    "clickup_create_list_in_folder": {
+      "properties": ["content", "folder_id", "name", "status", "workspace_id"],
+      "required": ["folder_id", "name"]
+    },
+    "clickup_create_reminder": {
+      "properties": ["description", "due_date", "title", "workspace_id"],
+      "required": ["due_date", "title"]
+    },
+    "clickup_create_skill": {
+      "properties": [
+        "category",
+        "instructions",
+        "name",
+        "parent_id",
+        "status",
+        "summary",
+        "workspace_id"
+      ],
+      "required": ["instructions", "name"]
+    },
+    "clickup_create_space_tag": {
+      "properties": ["name", "space_id", "tag_bg", "tag_fg", "workspace_id"],
+      "required": ["name", "space_id"]
+    },
+    "clickup_create_task": {
+      "properties": [
+        "assignees",
+        "check_required_custom_fields",
+        "custom_fields",
+        "due_date",
+        "list_id",
+        "markdown_description",
+        "name",
+        "parent",
+        "priority",
+        "start_date",
+        "status",
+        "tags",
+        "task_type",
+        "time_estimate",
+        "watchers",
+        "workspace_id"
+      ],
+      "required": ["list_id", "name"]
+    },
+    "clickup_create_task_comment": {
+      "properties": ["assignee", "comment_text", "notify_all", "task_id", "workspace_id"],
+      "required": ["comment_text", "task_id"]
+    },
+    "clickup_delete_chat_message": {
+      "properties": ["message_id", "workspace_id"],
+      "required": ["message_id"]
+    },
+    "clickup_delete_comment": {
+      "properties": ["comment_id", "workspace_id"],
+      "required": ["comment_id"]
+    },
+    "clickup_delete_skill": {
+      "properties": ["skill_id", "workspace_id"],
+      "required": ["skill_id"]
+    },
+    "clickup_delete_task": {
+      "properties": ["task_id", "workspace_id"],
+      "required": ["task_id"]
+    },
+    "clickup_download_document_page_attachment": {
+      "properties": ["attachment_id", "page_id", "workspace_id"],
+      "required": ["attachment_id", "page_id"]
+    },
+    "clickup_download_task_attachment": {
+      "properties": ["attachment_id", "task_id", "workspace_id"],
+      "required": ["attachment_id", "task_id"]
+    },
+    "clickup_execute_operator": {
+      "properties": [
+        "body",
+        "model",
+        "operation_id",
+        "operator",
+        "parameters",
+        "query",
+        "workspace_id"
+      ],
+      "required": ["model", "operator"]
+    },
+    "clickup_filter_tasks": {
+      "properties": [
+        "assignees",
+        "custom_fields",
+        "date_closed_from",
+        "date_closed_to",
+        "due_date_from",
+        "due_date_to",
+        "fields",
+        "folder_ids",
+        "include_closed",
+        "list_ids",
+        "order_by",
+        "page",
+        "reverse",
+        "space_ids",
+        "statuses",
+        "subtasks",
+        "tags",
+        "view_id",
+        "workspace_id"
+      ],
+      "required": []
+    },
+    "clickup_find_member_by_name": {
+      "properties": ["name_or_email", "workspace_id"],
+      "required": ["name_or_email"]
+    },
+    "clickup_get_bulk_tasks_time_in_status": {
+      "properties": ["task_ids", "workspace_id"],
+      "required": ["task_ids"]
+    },
+    "clickup_get_chat_channel_messages": {
+      "properties": ["channel_id", "cursor", "include_reactions", "limit", "workspace_id"],
+      "required": ["channel_id"]
+    },
+    "clickup_get_chat_channels": {
+      "properties": ["cursor", "limit", "workspace_id"],
+      "required": []
+    },
+    "clickup_get_chat_message": {
+      "properties": ["include_reactions", "message_id", "workspace_id"],
+      "required": ["message_id"]
+    },
+    "clickup_get_chat_message_replies": {
+      "properties": ["cursor", "include_reactions", "limit", "message_id", "workspace_id"],
+      "required": ["message_id"]
+    },
+    "clickup_get_current_time_entry": {
+      "properties": ["workspace_id"],
+      "required": []
+    },
+    "clickup_get_custom_fields": {
+      "properties": ["folder_id", "include_workspace", "list_id", "space_id", "workspace_id"],
+      "required": []
+    },
+    "clickup_get_document_pages": {
+      "properties": ["content_format", "document_id", "page_ids", "workspace_id"],
+      "required": ["document_id", "page_ids"]
+    },
+    "clickup_get_folder": {
+      "properties": ["folder_id", "folder_name", "space_id", "space_name", "workspace_id"],
+      "required": []
+    },
+    "clickup_get_list": {
+      "properties": ["list_id", "list_name", "workspace_id"],
+      "required": []
+    },
+    "clickup_get_list_location": {
+      "properties": ["list_id", "space_id", "workspace_id"],
+      "required": ["list_id"]
+    },
+    "clickup_get_operators": {
+      "properties": ["model_operators", "models", "workspace_id"],
+      "required": []
+    },
+    "clickup_get_personal_priorities": {
+      "properties": ["cursor", "limit", "user_id", "workspace_id"],
+      "required": []
+    },
+    "clickup_get_schema": {
+      "properties": ["detailed", "entities_only", "names", "tier", "workspace_id"],
+      "required": []
+    },
+    "clickup_get_skill": {
+      "properties": ["skill_id", "workspace_id"],
+      "required": ["skill_id"]
+    },
+    "clickup_get_task": {
+      "properties": ["expand_statuses", "include", "task_id", "workspace_id"],
+      "required": ["task_id"]
+    },
+    "clickup_get_task_comments": {
+      "properties": ["start", "start_id", "task_id", "workspace_id"],
+      "required": ["task_id"]
+    },
+    "clickup_get_task_time_in_status": {
+      "properties": ["task_id", "workspace_id"],
+      "required": ["task_id"]
+    },
+    "clickup_get_threaded_comments": {
+      "properties": ["comment_id", "start", "start_id", "workspace_id"],
+      "required": ["comment_id"]
+    },
+    "clickup_get_time_entries": {
+      "properties": [
+        "assignee",
+        "end_date",
+        "is_billable",
+        "start_date",
+        "start_id",
+        "task_id",
+        "workspace_id"
+      ],
+      "required": []
+    },
+    "clickup_get_user": {
+      "properties": ["workspace_id"],
+      "required": []
+    },
+    "clickup_get_workspace_hierarchy": {
+      "properties": ["cursor", "limit", "max_depth", "space_ids", "workspace_id"],
+      "required": []
+    },
+    "clickup_get_workspace_members": {
+      "properties": ["workspace_id"],
+      "required": []
+    },
+    "clickup_list_document_page_attachments": {
+      "properties": ["cursor", "limit", "page_id", "workspace_id"],
+      "required": ["page_id"]
+    },
+    "clickup_list_document_pages": {
+      "properties": ["document_id", "max_page_depth", "workspace_id"],
+      "required": ["document_id"]
+    },
+    "clickup_merge_tasks": {
+      "properties": ["source_task_ids", "task_id", "workspace_id"],
+      "required": ["source_task_ids", "task_id"]
+    },
+    "clickup_move_task": {
+      "properties": ["list_id", "task_id", "workspace_id"],
+      "required": ["list_id", "task_id"]
+    },
+    "clickup_react_to_chat_message": {
+      "properties": ["action", "message_id", "reaction", "workspace_id"],
+      "required": ["action", "message_id", "reaction"]
+    },
+    "clickup_remove_tag_from_task": {
+      "properties": ["tag_name", "task_id", "workspace_id"],
+      "required": ["tag_name", "task_id"]
+    },
+    "clickup_remove_task_dependency": {
+      "properties": ["depends_on", "task_id", "type", "workspace_id"],
+      "required": ["depends_on", "task_id", "type"]
+    },
+    "clickup_remove_task_from_list": {
+      "properties": ["list_id", "task_id", "workspace_id"],
+      "required": ["list_id", "task_id"]
+    },
+    "clickup_remove_task_link": {
+      "properties": ["links_to", "task_id", "workspace_id"],
+      "required": ["links_to", "task_id"]
+    },
+    "clickup_request_attachment_upload": {
+      "properties": ["channel_id", "file_name", "parent_message_id", "task_id", "workspace_id"],
+      "required": []
+    },
+    "clickup_resolve_assignees": {
+      "properties": ["assignees", "workspace_id"],
+      "required": ["assignees"]
+    },
+    "clickup_search": {
+      "properties": ["count", "cursor", "filters", "keywords", "sort", "workspace_id"],
+      "required": []
+    },
+    "clickup_search_reminders": {
+      "properties": [
+        "cursor",
+        "due_date_status",
+        "is_completed",
+        "is_overdue",
+        "limit",
+        "reminder_type",
+        "since",
+        "workspace_id"
+      ],
+      "required": []
+    },
+    "clickup_search_skills": {
+      "properties": [
+        "category",
+        "creator_id",
+        "cursor",
+        "limit",
+        "query",
+        "status",
+        "workspace_id"
+      ],
+      "required": []
+    },
+    "clickup_send_chat_message": {
+      "properties": [
+        "assignee",
+        "channel_id",
+        "content",
+        "content_format",
+        "followers",
+        "group_assignee",
+        "parent_message_id",
+        "post_title",
+        "post_type",
+        "send_reply_to_channel",
+        "type",
+        "user_ids",
+        "workspace_id"
+      ],
+      "required": ["content"]
+    },
+    "clickup_start_time_tracking": {
+      "properties": ["billable", "description", "tags", "task_id", "workspace_id"],
+      "required": ["task_id"]
+    },
+    "clickup_stop_time_tracking": {
+      "properties": ["description", "tags", "time_entry_id", "workspace_id"],
+      "required": []
+    },
+    "clickup_update_chat_message": {
+      "properties": [
+        "assignee",
+        "content",
+        "group_assignee",
+        "message_id",
+        "post_title",
+        "post_type",
+        "resolved",
+        "workspace_id"
+      ],
+      "required": ["message_id"]
+    },
+    "clickup_update_comment": {
+      "properties": ["assignee", "comment_id", "comment_text", "resolved", "workspace_id"],
+      "required": ["comment_id"]
+    },
+    "clickup_update_document_page": {
+      "properties": [
+        "content",
+        "content_edit_mode",
+        "content_format",
+        "document_id",
+        "name",
+        "page_id",
+        "sub_title",
+        "workspace_id"
+      ],
+      "required": ["document_id", "page_id"]
+    },
+    "clickup_update_folder": {
+      "properties": ["folder_id", "name", "workspace_id"],
+      "required": ["folder_id"]
+    },
+    "clickup_update_list": {
+      "properties": ["content", "list_id", "name", "status", "workspace_id"],
+      "required": ["list_id"]
+    },
+    "clickup_update_personal_priorities": {
+      "properties": ["operations", "user_id", "workspace_id"],
+      "required": ["operations"]
+    },
+    "clickup_update_reminder": {
+      "properties": [
+        "description",
+        "due_date",
+        "is_completed",
+        "reminder_id",
+        "title",
+        "workspace_id"
+      ],
+      "required": ["reminder_id"]
+    },
+    "clickup_update_skill": {
+      "properties": [
+        "category",
+        "instructions",
+        "name",
+        "skill_id",
+        "status",
+        "summary",
+        "workspace_id"
+      ],
+      "required": ["skill_id"]
+    },
+    "clickup_update_task": {
+      "properties": [
+        "assignees",
+        "custom_fields",
+        "due_date",
+        "markdown_description",
+        "name",
+        "parent",
+        "priority",
+        "start_date",
+        "status",
+        "task_id",
+        "task_type",
+        "time_estimate",
+        "watchers",
+        "workspace_id"
+      ],
+      "required": ["task_id"]
+    }
+  }
+}

@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { ConnectorRegistry, isIdTokenIdentity, upstreamToolName } from '@roster/connector-sdk';
 import { notionConnector } from '../src/index';
+import fixture from './fixtures/upstream-tools.json';
 
 describe('notion connector definition', () => {
   it('is an HTTP connector on Notion’s official server', () => {
@@ -15,21 +16,63 @@ describe('notion connector definition', () => {
     expect(r.get('notion').displayName).toBe('Notion');
   });
 
-  it('offers a curated set, all notion_-prefixed, mapped to Notion’s names', () => {
+  const upstream = (
+    fixture as { tools: Record<string, { properties: string[]; required: string[] }> }
+  ).tools;
+
+  it('offers Notion’s tools, notion_-prefixed, less its own AI features', () => {
     const names = notionConnector.tools.map((t) => t.name);
-    expect(names.length).toBeLessThan(15); // Notion lists 77; never the whole surface
     for (const n of names) expect(n).toMatch(/^notion_[a-z_]+$/);
     expect(new Set(names).size).toBe(names.length);
-    for (const t of notionConnector.tools) expect(upstreamToolName(t)).toMatch(/^notion-[a-z-]+$/);
+    const mapped = notionConnector.tools.map((t) => upstreamToolName(t));
+    for (const up of mapped) expect(upstream, up).toHaveProperty([up]);
+    // Left out: Notion's agents and their sessions, its AI skills and memory,
+    // the sidebar, and its setup guides. roster_call reaches them, after asking.
+    const left = Object.keys(upstream).filter((n) => !mapped.includes(n));
+    expect(left.sort()).toEqual([
+      'notion-complete-mcp-setup',
+      'notion-convert-page-to-skill',
+      'notion-download-skill',
+      'notion-get-enabled-skills',
+      'notion-get-session-status',
+      'notion-get-setup-guide',
+      'notion-get-sidebar-tabs',
+      'notion-get-tool-access',
+      'notion-list-session-events',
+      'notion-memory-search',
+      'notion-query-sessions',
+      'notion-read-session-event',
+      'notion-search-agents',
+      'notion-search-sessions',
+      'notion-send-message-to-session',
+      'notion-spawn-session',
+      'notion-stop-session',
+      'notion-update-sidebar-tabs',
+      'notion-update-skill-settings',
+      'notion-upload-skill',
+      'notion-wait-session',
+    ]);
   });
 
-  it('flags the writes as mutating', () => {
-    const writes = notionConnector.tools.filter((t) => t.mutates).map((t) => t.name);
-    expect(writes.sort()).toEqual([
-      'notion_create_comment',
-      'notion_create_pages',
-      'notion_update_page',
-    ]);
+  it('declares on each write only arguments Notion takes, and every one it requires', () => {
+    for (const t of notionConnector.tools.filter((x) => x.mutates)) {
+      const s = t.inputSchema as { properties: object; required?: string[] };
+      const theirs = upstream[upstreamToolName(t)]!;
+      for (const p of Object.keys(s.properties)) {
+        expect(theirs.properties, `${t.name}.${p}`).toContain(p);
+      }
+      for (const r of theirs.required)
+        expect(s.required ?? [], `${t.name} requires ${r}`).toContain(r);
+    }
+  });
+
+  it('marks every write that can delete or overwrite as destructive', () => {
+    for (const t of notionConnector.tools.filter((x) => x.mutates)) {
+      expect(typeof t.destructive, t.name).toBe('boolean');
+      if (/_(update|delete|move|restore_version|resolve|set_discussion)/.test(t.name)) {
+        expect(t.destructive, t.name).toBe(true);
+      }
+    }
   });
 
   it('lets reads pass extra fields and makes writes declare every field', () => {

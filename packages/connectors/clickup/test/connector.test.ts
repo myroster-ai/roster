@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { ConnectorRegistry, isIdTokenIdentity, upstreamToolName } from '@roster/connector-sdk';
 import { clickupConnector } from '../src/index';
+import fixture from './fixtures/upstream-tools.json';
 
 describe('clickup connector definition', () => {
   it('is an HTTP connector on ClickUp’s official server', () => {
@@ -18,24 +19,63 @@ describe('clickup connector definition', () => {
     expect(r.get('clickup').displayName).toBe('ClickUp');
   });
 
-  it('offers a curated set under ClickUp’s own names', () => {
+  const upstream = (
+    fixture as { tools: Record<string, { properties: string[]; required: string[] }> }
+  ).tools;
+
+  it('offers ClickUp’s tools under ClickUp’s own names, less the ones left out on purpose', () => {
     const names = clickupConnector.tools.map((t) => t.name);
-    expect(names.length).toBeLessThan(15); // ClickUp lists 75; never the whole surface
     expect(new Set(names).size).toBe(names.length);
     for (const t of clickupConnector.tools) {
       expect(t.name).toMatch(/^clickup_[a-z_]+$/);
       expect(upstreamToolName(t)).toBe(t.name);
+      expect(upstream, t.name).toHaveProperty([t.name]);
+    }
+    // Left out: the bulk operator and its catalog (one call can change anything,
+    // which no prompt can show), ClickUp Brain's AI skills, and a deprecated
+    // alias of clickup_create_comment. roster_call reaches them, after asking.
+    const left = Object.keys(upstream).filter((n) => !names.includes(n));
+    expect(left.sort()).toEqual([
+      'clickup_create_skill',
+      'clickup_create_task_comment',
+      'clickup_delete_skill',
+      'clickup_execute_operator',
+      'clickup_get_operators',
+      'clickup_get_schema',
+      'clickup_get_skill',
+      'clickup_search_skills',
+      'clickup_update_skill',
+    ]);
+  });
+
+  it('declares on each write only arguments ClickUp takes, and every one it requires', () => {
+    for (const t of clickupConnector.tools.filter((x) => x.mutates)) {
+      const s = t.inputSchema as { properties: object; required?: string[] };
+      const theirs = upstream[t.name]!;
+      for (const p of Object.keys(s.properties))
+        expect(theirs.properties, `${t.name}.${p}`).toContain(p);
+      for (const r of theirs.required)
+        expect(s.required ?? [], `${t.name} requires ${r}`).toContain(r);
     }
   });
 
-  it('flags the writes as mutating, and only a task update as destructive', () => {
-    const writes = clickupConnector.tools.filter((t) => t.mutates);
-    expect(writes.map((t) => t.name).sort()).toEqual([
-      'clickup_create_comment',
-      'clickup_create_task',
-      'clickup_update_task',
-    ]);
-    expect(writes.filter((t) => t.destructive).map((t) => t.name)).toEqual(['clickup_update_task']);
+  it('never forwards a credential for ClickUp to send elsewhere', () => {
+    // attach_task_file's auth_header is sent with the download of file_url.
+    const attach = clickupConnector.tools.find((t) => t.name === 'clickup_attach_task_file')!;
+    expect((attach.inputSchema as { properties: object }).properties).not.toHaveProperty(
+      'auth_header',
+    );
+  });
+
+  it('marks every write that can delete or overwrite as destructive', () => {
+    for (const t of clickupConnector.tools.filter((x) => x.mutates)) {
+      expect(typeof t.destructive, t.name).toBe('boolean');
+      if (/_(update|delete|remove|merge|move)_/.test(t.name))
+        expect(t.destructive, t.name).toBe(true);
+      if (/_(create|add|send|start|stop|react|request|attach)_/.test(t.name)) {
+        expect(t.destructive, t.name).toBe(false);
+      }
+    }
   });
 
   it('lets reads pass extra fields and makes writes declare every field', () => {
