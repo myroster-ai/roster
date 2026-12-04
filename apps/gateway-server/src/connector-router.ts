@@ -161,7 +161,8 @@ export class ConnectorRouter {
         // A trusted account's own write tools run without a prompt: the person
         // approved that once, when they set the mode. roster_call still asks,
         // because it reaches any tool the provider has, deletes included.
-        if (!(account.writeMode === 'trusted' && name !== ROSTER_CALL)) {
+        const approvedByTrust = account.writeMode === 'trusted' && name !== ROSTER_CALL;
+        if (!approvedByTrust) {
           const confirmer = ctx.confirmWrite ?? new DenyWriteConfirmer();
           const decision = await confirmer.confirm({
             provider,
