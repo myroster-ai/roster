@@ -24,7 +24,8 @@ import { FixedClock } from '@roster/core-domain';
 import { createApp } from '../src/http';
 import { ConnectTicketStore } from '../src/connect-tickets';
 import { UnauthenticatedError, type OwnerResolver } from '../src/auth';
-import type { ConnectFlow } from '../src/connect-flow';
+import { BrowserNotBoundError, type ConnectFlow } from '../src/connect-flow';
+import { connectCookieName } from '../src/connect-routes';
 
 const AUTHORIZE = 'https://provider.test/authorize?response_type=code&state=SECRET_STATE';
 const TTL = 60_000;
@@ -33,6 +34,7 @@ const clock = new FixedClock(1_000_000);
 const tickets = new ConnectTicketStore(clock, TTL);
 
 let http: HttpServer;
+const completions: Array<Record<string, unknown>> = [];
 let base: string;
 
 /**
@@ -46,6 +48,34 @@ const flow = {
     return view && { ...view, providerName: 'Linear' };
   },
   redeemTicket: (t: string) => tickets.redeem(t),
+  /**
+   * Stands in for the flow's check: the right browser secret, or the person's
+   * confirmation, completes; anything else is a browser that did not start it.
+   * The check itself is tested in connect-flow.test.ts.
+   */
+  complete: async (args: {
+    code: string;
+    state: string;
+    browserSecret?: string;
+    confirmedByPerson?: boolean;
+  }) => {
+    completions.push(args);
+    if (!args.confirmedByPerson && args.browserSecret !== 'secret-for-the-browser') {
+      throw new BrowserNotBoundError({
+        ownerId: 'owner-alice',
+        provider: 'linear',
+        alias: 'work',
+        providerName: 'Linear',
+      });
+    }
+    return {
+      ownerId: 'owner-alice',
+      provider: 'linear',
+      alias: 'work',
+      accountEmail: 'v@example.test',
+      providerAccountId: 'u1',
+    };
+  },
   get publicOrigin() {
     return base;
   },
@@ -59,7 +89,14 @@ const refusesEverything: OwnerResolver = {
 };
 
 const mint = (ownerId = 'owner-alice', alias = 'work') =>
-  tickets.mint({ authorizeUrl: AUTHORIZE, ownerId, provider: 'linear', alias });
+  tickets.mint({
+    authorizeUrl: AUTHORIZE,
+    ownerId,
+    provider: 'linear',
+    alias,
+    state: 'state-from-start',
+    browserSecret: 'secret-for-the-browser',
+  });
 
 beforeAll(async () => {
   const { app } = createApp({ resolver: refusesEverything, deps: { connectFlow: flow } });
@@ -231,5 +268,92 @@ describe('GET /connect/:provider', () => {
     // must never be derivable from the URL.
     const res = await open('/connect/fake?alias=business');
     expect(res.status).toBe(401);
+  });
+});
+
+describe('the callback, bound to the browser that started it', () => {
+  const STATE = 'state-from-start';
+  const cookieName = () => connectCookieName(STATE, false);
+  const callback = (cookie?: string) =>
+    fetch(`${base}/connect/linear/callback?code=the-code&state=${STATE}`, {
+      redirect: 'manual',
+      headers: cookie ? { cookie } : {},
+    });
+
+  it('gives the browser that presses Continue a cookie for this flow alone', async () => {
+    const res = await proceed(mint());
+    const set = res.headers.get('set-cookie') ?? '';
+    expect(set).toContain(`${cookieName()}=secret-for-the-browser`);
+    expect(set).toMatch(/HttpOnly/);
+    expect(set).toMatch(/SameSite=Lax/);
+    expect(set).toMatch(/Max-Age=600/);
+  });
+
+  it('connects when the callback comes back to that browser, and clears the cookie', async () => {
+    completions.length = 0;
+    const res = await callback(`${cookieName()}=secret-for-the-browser`);
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain('is now connected');
+    expect(completions[0]).toMatchObject({ browserSecret: 'secret-for-the-browser' });
+    expect(res.headers.get('set-cookie')).toContain(`${cookieName()}=; Path=/connect; Max-Age=0`);
+  });
+
+  it('asks first when another browser comes back with the code, naming whose Roster', async () => {
+    // A consent link forwarded to someone else lands here: nothing is saved.
+    completions.length = 0;
+    const res = await callback();
+    const body = await res.text();
+    expect(res.status).toBe(200);
+    expect(body).toContain('This browser did not start this connection');
+    expect(body).toContain('the Roster of <strong>alice</strong>');
+    expect(body).toContain('action="/connect/linear/callback"');
+    expect(body).toContain(`name="state" value="${STATE}"`);
+    expect(res.headers.get('content-security-policy')).toContain("form-action 'self'");
+    expect(completions).toHaveLength(1);
+    expect(completions[0]?.confirmedByPerson).toBeUndefined();
+  });
+
+  const confirm = (origin: string | null, site?: string) =>
+    fetch(`${base}/connect/linear/callback`, {
+      method: 'POST',
+      redirect: 'manual',
+      headers: {
+        'content-type': 'application/x-www-form-urlencoded',
+        ...(origin === null ? {} : { origin }),
+        ...(site ? { 'sec-fetch-site': site } : {}),
+      },
+      body: new URLSearchParams({ code: 'the-code', state: STATE }).toString(),
+    });
+
+  it('connects once the person presses Connect on that page', async () => {
+    completions.length = 0;
+    // The page sends no referrer, so its form posts with Origin: null.
+    const res = await confirm('null', 'same-origin');
+    expect(res.status).toBe(200);
+    expect(completions[0]).toMatchObject({
+      code: 'the-code',
+      state: STATE,
+      confirmedByPerson: true,
+    });
+  });
+
+  it('refuses a confirmation posted from another site', async () => {
+    completions.length = 0;
+    for (const [origin, site] of [
+      ['https://evil.example', undefined],
+      ['null', 'cross-site'],
+    ] as const) {
+      expect((await confirm(origin, site)).status).toBe(403);
+    }
+    expect(completions).toHaveLength(0);
+  });
+
+  it('refuses a confirmation without a code or state', async () => {
+    const res = await fetch(`${base}/connect/linear/callback`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded', origin: base },
+      body: 'code=&state=',
+    });
+    expect(res.status).toBe(400);
   });
 });

@@ -41,6 +41,17 @@ export class PendingAuthorizationStore {
   }
 
   /**
+   * The live authorization for a state, left in place. For a callback that
+   * must first ask the person, before the state is spent.
+   */
+  peek(state: string): PendingAuthorization | undefined {
+    this.maybeSweep();
+    const hit = this.entries.get(state);
+    if (!hit || this.clock.now() - hit.createdAt > this.ttlMs) return undefined;
+    return hit;
+  }
+
+  /**
    * Single-use: a state is consumed on read, so a replayed callback fails.
    * Expiry is checked on the entry itself, so a stale one never resolves even
    * when the periodic sweep has not reached it yet.

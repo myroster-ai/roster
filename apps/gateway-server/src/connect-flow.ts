@@ -13,6 +13,7 @@
  * through the browser.
  */
 
+import { createHash, timingSafeEqual } from 'node:crypto';
 import {
   buildAuthorizeUrl,
   createPkce,
@@ -41,7 +42,12 @@ import {
 import type { StaticOAuthClient } from './static-clients.js';
 import type { ConnectService } from '@roster/accounts';
 import type { Clock } from '@roster/core-domain';
-import { ConnectTicketStore, TICKET_TTL_MS, type ConnectTicketView } from './connect-tickets.js';
+import {
+  ConnectTicketStore,
+  TICKET_TTL_MS,
+  type BrowserStart,
+  type ConnectTicketView,
+} from './connect-tickets.js';
 
 export interface ConnectFlowDeps {
   registry: ConnectorRegistry;
@@ -63,10 +69,38 @@ export interface ConnectFlowDeps {
   ticketTtlMs?: number;
 }
 
-export interface StartResult {
-  authorizeUrl: string;
+export interface StartResult extends BrowserStart {
   provider: string;
   alias: string;
+}
+
+/** Whose Roster a pending connection joins, as a page shows it. */
+export interface PendingConnectionView extends ConnectTicketView {
+  providerName: string;
+}
+
+/**
+ * The callback came back to a browser that did not start the flow, or one
+ * whose connect cookie is gone. Nothing was exchanged and the state is still
+ * live: the person is asked, on a page that names whose Roster this joins,
+ * before `complete` runs again with `confirmedByPerson`.
+ */
+export class BrowserNotBoundError extends OAuthError {
+  constructor(readonly view: PendingConnectionView) {
+    super('This browser did not start this connection.');
+  }
+}
+
+/** SHA-256 of the browser secret, as the pending authorization keeps it. */
+function bindingOf(browserSecret: string): string {
+  return createHash('sha256').update(browserSecret).digest('hex');
+}
+
+function sameBinding(expected: string, browserSecret: string | undefined): boolean {
+  if (!browserSecret) return false;
+  const a = Buffer.from(expected, 'hex');
+  const b = Buffer.from(bindingOf(browserSecret), 'hex');
+  return a.length === b.length && timingSafeEqual(a, b);
 }
 
 export interface CompleteResult {
@@ -307,8 +341,8 @@ export class ConnectFlow {
     return { ...view, providerName: this.deps.registry.get(view.provider).displayName };
   }
 
-  /** Redeem a browser's ticket for the authorize URL to redirect it to. */
-  redeemTicket(ticket: string): string | undefined {
+  /** Redeem a browser's ticket for the authorize URL, and the cookie to carry there. */
+  redeemTicket(ticket: string): BrowserStart | undefined {
     return this.tickets.redeem(ticket);
   }
 
@@ -326,6 +360,8 @@ export class ConnectFlow {
 
     const pkce = createPkce();
     const state = createState();
+    // Goes to the starting browser as a cookie; only its digest is kept here.
+    const browserSecret = createState();
     // Minted only for connectors that will actually verify it. `createState`
     // is the same CSPRNG source, so the nonce is as unguessable as the state.
     const nonce = def.identity && isIdTokenIdentity(def.identity) ? createState() : undefined;
@@ -337,6 +373,7 @@ export class ConnectFlow {
       alias,
       redirectUri: client.redirectUri,
       nonce,
+      browserBinding: bindingOf(browserSecret),
       createdAt: this.deps.clock.now(),
     });
 
@@ -355,13 +392,43 @@ export class ConnectFlow {
       }),
       provider,
       alias,
+      state,
+      browserSecret,
     };
   }
 
-  async complete(args: { code: string; state: string }): Promise<CompleteResult> {
-    // Consuming the state IS the authorization check: it was minted for one
-    // owner and alias, is single-use, and expires. A callback that cannot
-    // present a live one has nothing to bind a token to.
+  /**
+   * Finish a connection: exchange the code and store the account.
+   *
+   * A live `state` says which owner and name this is for, but anyone holding
+   * the consent link can produce one: the person who started the flow could
+   * send the link to someone else, whose approval would then store THEIR
+   * account under the sender. So the callback must also come from the browser
+   * that started the flow (its connect cookie, `browserSecret`), or the person
+   * must have confirmed on a page that names whose Roster this joins
+   * (`confirmedByPerson`). Otherwise this throws BrowserNotBoundError and
+   * leaves the state live for that page.
+   */
+  async complete(args: {
+    code: string;
+    state: string;
+    browserSecret?: string;
+    confirmedByPerson?: boolean;
+  }): Promise<CompleteResult> {
+    const live = this.deps.pending.peek(args.state);
+    if (!live) {
+      throw new OAuthError('Unknown, expired, or already-used authorization state.');
+    }
+    if (!args.confirmedByPerson && !sameBinding(live.browserBinding, args.browserSecret)) {
+      throw new BrowserNotBoundError({
+        ownerId: live.ownerId,
+        provider: live.provider,
+        alias: live.alias,
+        providerName: this.deps.registry.get(live.provider).displayName,
+      });
+    }
+    // Consuming the state is what makes it single-use: a replayed callback,
+    // or a second confirmation, finds nothing.
     const pending = this.deps.pending.take(args.state);
     if (!pending) {
       throw new OAuthError('Unknown, expired, or already-used authorization state.');

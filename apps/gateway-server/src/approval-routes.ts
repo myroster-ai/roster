@@ -12,6 +12,7 @@
 
 import express, { Router, type Request, type Response } from 'express';
 import { escapeHtml, postedFromHere, send } from './connect-routes.js';
+import { cookieHeader, readCookie } from './cookies.js';
 import type { TokenEntry } from './token-auth.js';
 import {
   APPROVER_COOKIE,
@@ -22,14 +23,6 @@ import {
 
 /** Longest argument value shown in full. Longer ones are cut, and say so. */
 const MAX_VALUE_CHARS = 4000;
-
-function cookieFrom(req: Request): string | undefined {
-  for (const part of (req.headers.cookie ?? '').split(';')) {
-    const [name, ...rest] = part.trim().split('=');
-    if (name === APPROVER_COOKIE) return rest.join('=');
-  }
-  return undefined;
-}
 
 function shownValue(value: unknown): string {
   // A list of plain strings (recipients, labels) reads as a list, not as JSON.
@@ -115,7 +108,7 @@ export function createApprovalRouter(approvals: WriteApprovals): Router {
       linkExpired(res);
       return;
     }
-    const approver = await approvals.approverFromCookie(cookieFrom(req));
+    const approver = await approvals.approverFromCookie(readCookie(req, APPROVER_COOKIE));
     send(res, 200, 'Approve a change', changePage(ticket, view, approver), '');
   });
 
@@ -154,7 +147,7 @@ export function createApprovalRouter(approvals: WriteApprovals): Router {
         }
         approver = checked.entry;
       } else {
-        approver = await approvals.approverFromCookie(cookieFrom(req));
+        approver = await approvals.approverFromCookie(readCookie(req, APPROVER_COOKIE));
       }
       if (!approver) {
         send(
@@ -173,9 +166,11 @@ export function createApprovalRouter(approvals: WriteApprovals): Router {
       if (typed && body.remember === '1' && result.kind !== 'not-yours') {
         res.append(
           'Set-Cookie',
-          `${APPROVER_COOKIE}=${await approvals.rememberValue(approver)}; Path=/approve; ` +
-            `Max-Age=${APPROVER_DAYS * 24 * 60 * 60}; HttpOnly; SameSite=Lax` +
-            (approvals.secureCookie ? '; Secure' : ''),
+          cookieHeader(APPROVER_COOKIE, await approvals.rememberValue(approver), {
+            path: '/approve',
+            maxAgeSec: APPROVER_DAYS * 24 * 60 * 60,
+            secure: approvals.secureCookie,
+          }),
         );
       }
 

@@ -146,7 +146,7 @@ function harness(staticClients?: Map<string, StaticOAuthClient>) {
 async function connect(h: ReturnType<typeof harness>, provider: string) {
   const started = await h.flow.start({ ownerId: OWNER, provider, alias: 'work' });
   const state = new URL(started.authorizeUrl).searchParams.get('state') as string;
-  await h.flow.complete({ code: 'the-code', state });
+  await h.flow.complete({ code: 'the-code', state, browserSecret: started.browserSecret });
   return { authorizeUrl: new URL(started.authorizeUrl) };
 }
 

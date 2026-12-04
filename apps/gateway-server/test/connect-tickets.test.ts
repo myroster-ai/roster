@@ -15,6 +15,8 @@ const URL_B = 'https://provider.test/authorize?state=bbb';
 
 const target = (authorizeUrl: string): ConnectTarget => ({
   authorizeUrl,
+  state: new URL(authorizeUrl).searchParams.get('state') as string,
+  browserSecret: 'browser-secret',
   ownerId: 'owner-1',
   provider: 'linear',
   alias: 'work',
@@ -24,7 +26,7 @@ describe('ConnectTicketStore', () => {
   it('redeems a minted ticket exactly once', () => {
     const store = new ConnectTicketStore(new FixedClock(0));
     const t = store.mint(target(URL_A));
-    expect(store.redeem(t)).toBe(URL_A);
+    expect(store.redeem(t)?.authorizeUrl).toBe(URL_A);
     expect(store.redeem(t)).toBeUndefined();
   });
 
@@ -43,7 +45,7 @@ describe('ConnectTicketStore', () => {
     const store = new ConnectTicketStore(clock, 1000);
     const t = store.mint(target(URL_A));
     clock.advance(1000);
-    expect(store.redeem(t)).toBe(URL_A);
+    expect(store.redeem(t)?.authorizeUrl).toBe(URL_A);
   });
 
   it('keeps tickets independent', () => {
@@ -51,9 +53,9 @@ describe('ConnectTicketStore', () => {
     const a = store.mint(target(URL_A));
     const b = store.mint(target(URL_B));
     expect(a).not.toBe(b);
-    expect(store.redeem(a)).toBe(URL_A);
+    expect(store.redeem(a)?.authorizeUrl).toBe(URL_A);
     // Redeeming one must not consume the other.
-    expect(store.redeem(b)).toBe(URL_B);
+    expect(store.redeem(b)?.authorizeUrl).toBe(URL_B);
   });
 
   it('lets the confirm page read a ticket without using it, and never shows the URL', () => {
@@ -69,7 +71,7 @@ describe('ConnectTicketStore', () => {
     // A link preview may peek any number of times; the ticket still works.
     store.peek(t);
     expect(JSON.stringify(view)).not.toContain('state=');
-    expect(store.redeem(t)).toBe(URL_A);
+    expect(store.redeem(t)?.authorizeUrl).toBe(URL_A);
     expect(store.peek(t)).toBeUndefined();
   });
 

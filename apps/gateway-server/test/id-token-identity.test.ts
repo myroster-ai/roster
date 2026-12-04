@@ -161,7 +161,11 @@ function harness(mintOpts: MintOptions = {}, dir = new InMemoryAccountDirectory(
     return {
       url,
       complete: () =>
-        flow.complete({ code: 'the-code', state: url.searchParams.get('state') as string }),
+        flow.complete({
+          code: 'the-code',
+          state: started.state,
+          browserSecret: started.browserSecret,
+        }),
     };
   };
 
