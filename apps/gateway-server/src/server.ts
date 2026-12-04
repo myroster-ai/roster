@@ -411,7 +411,7 @@ const MANAGEMENT_TOOLS: ManagementTool[] = [
     // Says what the new mode does, because that is what is being approved.
     impact: (args) =>
       args.mode === 'trusted'
-        ? 'set the WRITE MODE to TRUSTED, so changes go through WITHOUT ASKING, for'
+        ? 'set the WRITE MODE to TRUSTED, so changes AND DELETES go through WITHOUT ASKING, for'
         : args.mode === 'read-only'
           ? 'set the WRITE MODE to READ-ONLY for'
           : 'set the WRITE MODE back to ASK for',

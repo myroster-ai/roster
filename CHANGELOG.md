@@ -9,6 +9,34 @@ always listed under "Changed" or "Removed" with what to do about them.
 
 ## [Unreleased]
 
+### Added
+
+- Linear: 14 more tools, 40 in all. Initiatives (list, read, create, change),
+  project labels, templates (and starting an issue or project from one),
+  reading an issue's attachments and removing one, editing and deleting
+  comments, changing and deleting project updates, and renaming issue labels.
+  Comments can go on projects, initiatives, documents, milestones and updates,
+  and reply in a thread.
+- `linear_list_issues` filters by project, cycle, label, parent, creator,
+  priority and words, pages through results, and can return each issue's
+  milestone. `linear_list_projects` filters by initiative, status, label and
+  member.
+- `linear_update_issue` says it moves an issue into a milestone, and can mark
+  a duplicate and attach links. `linear_update_document` can move a document.
+
+### Changed
+
+- A trusted account now also runs its connector's listed deletes without
+  asking: on Linear, deleting a comment or a project update, and removing an
+  attachment. The prompt that turns trust on now says "changes AND DELETES".
+  To keep deletes asking, set the account back to `ask`.
+
+### Fixed
+
+- The Linear docs said `roster_call` reaches deletes of issues and documents.
+  Linear's own server has no delete for issues, projects, documents or
+  milestones; the docs now say to do those in Linear.
+
 ## [0.6.0] - 2026-12-04
 
 ### Added

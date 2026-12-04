@@ -353,7 +353,7 @@ describe('roster_set_account_mode', () => {
 
     expect(res.isError).toBe(true);
     expect(confirmer.seen[0]?.impact).toBe(
-      'set the WRITE MODE to TRUSTED, so changes go through WITHOUT ASKING, for',
+      'set the WRITE MODE to TRUSTED, so changes AND DELETES go through WITHOUT ASKING, for',
     );
     expect(await modes(h.accounts)).toEqual({ personal: 'ask', work: 'ask' });
   });

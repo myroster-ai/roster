@@ -236,9 +236,9 @@ const connectors = [
   {
     name: 'Linear',
     status: 'Ready',
-    body: 'Issues, projects, milestones, cycles, updates and documents.',
+    body: 'Issues, projects, milestones, initiatives, cycles, updates and documents.',
     note: 'Nothing to set up.',
-    tools: 26,
+    tools: 40,
   },
   {
     name: 'Cloudflare',

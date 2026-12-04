@@ -158,9 +158,10 @@ export class ConnectorRouter {
         if (account.writeMode === 'read-only') {
           return this.fail(new WriteRefusedError(readOnlyReason(provider, alias)), injectedToken);
         }
-        // A trusted account's own write tools run without a prompt: the person
-        // approved that once, when they set the mode. roster_call still asks,
-        // because it reaches any tool the provider has, deletes included.
+        // A trusted account's own write tools, its listed deletes included, run
+        // without a prompt: the person approved that once, when they set the
+        // mode. roster_call still asks, because it reaches any tool the
+        // provider has, and Roster cannot tell what an unlisted one does.
         const approvedByTrust = account.writeMode === 'trusted' && name !== ROSTER_CALL;
         if (!approvedByTrust) {
           const confirmer = ctx.confirmWrite ?? new DenyWriteConfirmer();
