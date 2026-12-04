@@ -49,18 +49,18 @@ const flow = {
   },
   redeemTicket: (t: string) => tickets.redeem(t),
   /**
-   * Stands in for the flow's check: the right browser secret, or the person's
+   * Stands in for the flow's check: the right browser nonce, or the person's
    * confirmation, completes; anything else is a browser that did not start it.
    * The check itself is tested in connect-flow.test.ts.
    */
   complete: async (args: {
     code: string;
     state: string;
-    browserSecret?: string;
+    browserNonce?: string;
     confirmedByPerson?: boolean;
   }) => {
     completions.push(args);
-    if (!args.confirmedByPerson && args.browserSecret !== 'secret-for-the-browser') {
+    if (!args.confirmedByPerson && args.browserNonce !== 'nonce-for-the-browser') {
       throw new BrowserNotBoundError({
         ownerId: 'owner-alice',
         provider: 'linear',
@@ -95,7 +95,7 @@ const mint = (ownerId = 'owner-alice', alias = 'work') =>
     provider: 'linear',
     alias,
     state: 'state-from-start',
-    browserSecret: 'secret-for-the-browser',
+    browserNonce: 'nonce-for-the-browser',
   });
 
 beforeAll(async () => {
@@ -283,7 +283,7 @@ describe('the callback, bound to the browser that started it', () => {
   it('gives the browser that presses Continue a cookie for this flow alone', async () => {
     const res = await proceed(mint());
     const set = res.headers.get('set-cookie') ?? '';
-    expect(set).toContain(`${cookieName()}=secret-for-the-browser`);
+    expect(set).toContain(`${cookieName()}=nonce-for-the-browser`);
     expect(set).toMatch(/HttpOnly/);
     expect(set).toMatch(/SameSite=Lax/);
     expect(set).toMatch(/Max-Age=600/);
@@ -291,10 +291,10 @@ describe('the callback, bound to the browser that started it', () => {
 
   it('connects when the callback comes back to that browser, and clears the cookie', async () => {
     completions.length = 0;
-    const res = await callback(`${cookieName()}=secret-for-the-browser`);
+    const res = await callback(`${cookieName()}=nonce-for-the-browser`);
     expect(res.status).toBe(200);
     expect(await res.text()).toContain('is now connected');
-    expect(completions[0]).toMatchObject({ browserSecret: 'secret-for-the-browser' });
+    expect(completions[0]).toMatchObject({ browserNonce: 'nonce-for-the-browser' });
     expect(res.headers.get('set-cookie')).toContain(`${cookieName()}=; Path=/connect; Max-Age=0`);
   });
 

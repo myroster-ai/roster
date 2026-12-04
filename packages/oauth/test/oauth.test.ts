@@ -336,7 +336,7 @@ describe('pending authorization store', () => {
     provider: 'example',
     alias: 'business',
     redirectUri: REDIRECT,
-    browserBinding: 'digest-of-the-browser-secret',
+    browserBinding: 'digest-of-the-browser-nonce',
     createdAt,
   });
 

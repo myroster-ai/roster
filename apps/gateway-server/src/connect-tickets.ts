@@ -71,14 +71,14 @@ export interface ConnectTarget {
   /** The flow's `state`, which names the browser's connect cookie. */
   state: string;
   /** That cookie's value. Handed only to the browser that redeems the ticket. */
-  browserSecret: string;
+  browserNonce: string;
 }
 
 /** What the confirm page may show about a ticket: who, which provider, which name. */
 export type ConnectTicketView = Pick<ConnectTarget, 'ownerId' | 'provider' | 'alias'>;
 
 /** What redeeming a ticket gives the browser: where to go, and the cookie to carry there. */
-export type BrowserStart = Pick<ConnectTarget, 'authorizeUrl' | 'state' | 'browserSecret'>;
+export type BrowserStart = Pick<ConnectTarget, 'authorizeUrl' | 'state' | 'browserNonce'>;
 
 interface Entry extends ConnectTarget {
   createdAt: number;
@@ -132,7 +132,7 @@ export class ConnectTicketStore {
     const hit = this.live(ticket);
     this.entries.delete(ticket);
     if (!hit) return undefined;
-    return { authorizeUrl: hit.authorizeUrl, state: hit.state, browserSecret: hit.browserSecret };
+    return { authorizeUrl: hit.authorizeUrl, state: hit.state, browserNonce: hit.browserNonce };
   }
 
   /** The entry, unless it is missing or past its lifetime. */

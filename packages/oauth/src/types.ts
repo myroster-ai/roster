@@ -85,7 +85,7 @@ export interface PendingAuthorization {
    */
   nonce?: string;
   /**
-   * SHA-256 (hex) of a secret held by the browser that started this flow, in
+   * SHA-256 (hex) of a one-time nonce held by the browser that started this flow, in
    * a cookie. The callback must present it, so a consent link forwarded to
    * someone else cannot attach THEIR account to this owner without them being
    * told whose it becomes. Only the digest is kept here.

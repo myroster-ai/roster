@@ -161,10 +161,10 @@ function harness(opts: { email?: string; withRefreshToken?: boolean; grantedScop
   });
 
   // The browser cookie each started flow would carry, by state.
-  const browserSecrets = new Map<string, string>();
+  const browserNonces = new Map<string, string>();
   const start = async () => {
     const started = await flow.start({ ownerId: OWNER, provider: 'gmail', alias: 'work' });
-    browserSecrets.set(started.state, started.browserSecret);
+    browserNonces.set(started.state, started.browserNonce);
     const url = new URL(started.authorizeUrl);
     sentNonce = url.searchParams.get('nonce') ?? undefined;
     return url;
@@ -178,7 +178,7 @@ function harness(opts: { email?: string; withRefreshToken?: boolean; grantedScop
       flow.complete({
         code: 'the-code',
         state: url.searchParams.get('state') as string,
-        browserSecret: browserSecrets.get(url.searchParams.get('state') as string),
+        browserNonce: browserNonces.get(url.searchParams.get('state') as string),
       }),
     tokenForm: () => tokenForm,
     requested,

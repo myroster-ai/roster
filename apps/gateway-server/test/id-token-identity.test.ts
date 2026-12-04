@@ -164,7 +164,7 @@ function harness(mintOpts: MintOptions = {}, dir = new InMemoryAccountDirectory(
         flow.complete({
           code: 'the-code',
           state: started.state,
-          browserSecret: started.browserSecret,
+          browserNonce: started.browserNonce,
         }),
     };
   };

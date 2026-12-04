@@ -165,8 +165,8 @@ export function createConnectRouter(flow: ConnectFlow, resolver: OwnerResolver):
   /** Whether this Roster is served over https, and its cookies can be Secure. */
   const secure = (): boolean => flow.publicOrigin.startsWith('https:');
   /** Hand the starting browser its cookie, for as long as the authorization lives. */
-  const bindBrowser = (res: Response, state: string, browserSecret: string): void => {
-    res.append('Set-Cookie', connectCookie(state, browserSecret, secure(), PENDING_TTL_MS / 1000));
+  const bindBrowser = (res: Response, state: string, browserNonce: string): void => {
+    res.append('Set-Cookie', connectCookie(state, browserNonce, secure(), PENDING_TTL_MS / 1000));
   };
 
   /** The page after a connection is stored. Clears the flow's cookie. */
@@ -262,7 +262,7 @@ export function createConnectRouter(flow: ConnectFlow, resolver: OwnerResolver):
         linkExpired(res);
         return;
       }
-      bindBrowser(res, started.state, started.browserSecret);
+      bindBrowser(res, started.state, started.browserNonce);
       // The Location carries the OAuth `state`. Nothing in front of us should
       // keep a copy of it. 303, so the browser follows with a GET.
       res.set('Cache-Control', 'no-store').redirect(303, started.authorizeUrl);
@@ -281,7 +281,7 @@ export function createConnectRouter(flow: ConnectFlow, resolver: OwnerResolver):
         const started = await flow.start({ ownerId, provider, alias });
         // A client that is not a browser drops the cookie; whoever then opens
         // the link finishes on the page that asks them first.
-        bindBrowser(res, started.state, started.browserSecret);
+        bindBrowser(res, started.state, started.browserNonce);
         res.redirect(302, started.authorizeUrl);
       } catch (err) {
         respondError(res, err);
@@ -316,8 +316,8 @@ export function createConnectRouter(flow: ConnectFlow, resolver: OwnerResolver):
       }
 
       try {
-        const browserSecret = readCookie(req, connectCookieName(state, secure()));
-        connected(res, state, await flow.complete({ code, state, browserSecret }));
+        const browserNonce = readCookie(req, connectCookieName(state, secure()));
+        connected(res, state, await flow.complete({ code, state, browserNonce }));
       } catch (err) {
         if (err instanceof BrowserNotBoundError) {
           confirmElsewhere(res, req.params.provider, code, state, err);

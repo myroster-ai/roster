@@ -16,7 +16,7 @@ const URL_B = 'https://provider.test/authorize?state=bbb';
 const target = (authorizeUrl: string): ConnectTarget => ({
   authorizeUrl,
   state: new URL(authorizeUrl).searchParams.get('state') as string,
-  browserSecret: 'browser-secret',
+  browserNonce: 'browser-nonce',
   ownerId: 'owner-1',
   provider: 'linear',
   alias: 'work',

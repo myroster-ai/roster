@@ -91,15 +91,15 @@ export class BrowserNotBoundError extends OAuthError {
   }
 }
 
-/** SHA-256 of the browser secret, as the pending authorization keeps it. */
-function bindingOf(browserSecret: string): string {
-  return createHash('sha256').update(browserSecret).digest('hex');
+/** SHA-256 of the browser nonce, as the pending authorization keeps it. */
+function bindingOf(browserNonce: string): string {
+  return createHash('sha256').update(browserNonce).digest('hex');
 }
 
-function sameBinding(expected: string, browserSecret: string | undefined): boolean {
-  if (!browserSecret) return false;
+function sameBinding(expected: string, browserNonce: string | undefined): boolean {
+  if (!browserNonce) return false;
   const a = Buffer.from(expected, 'hex');
-  const b = Buffer.from(bindingOf(browserSecret), 'hex');
+  const b = Buffer.from(bindingOf(browserNonce), 'hex');
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
@@ -361,7 +361,7 @@ export class ConnectFlow {
     const pkce = createPkce();
     const state = createState();
     // Goes to the starting browser as a cookie; only its digest is kept here.
-    const browserSecret = createState();
+    const browserNonce = createState();
     // Minted only for connectors that will actually verify it. `createState`
     // is the same CSPRNG source, so the nonce is as unguessable as the state.
     const nonce = def.identity && isIdTokenIdentity(def.identity) ? createState() : undefined;
@@ -373,7 +373,7 @@ export class ConnectFlow {
       alias,
       redirectUri: client.redirectUri,
       nonce,
-      browserBinding: bindingOf(browserSecret),
+      browserBinding: bindingOf(browserNonce),
       createdAt: this.deps.clock.now(),
     });
 
@@ -393,7 +393,7 @@ export class ConnectFlow {
       provider,
       alias,
       state,
-      browserSecret,
+      browserNonce,
     };
   }
 
@@ -404,7 +404,7 @@ export class ConnectFlow {
    * the consent link can produce one: the person who started the flow could
    * send the link to someone else, whose approval would then store THEIR
    * account under the sender. So the callback must also come from the browser
-   * that started the flow (its connect cookie, `browserSecret`), or the person
+   * that started the flow (its connect cookie, `browserNonce`), or the person
    * must have confirmed on a page that names whose Roster this joins
    * (`confirmedByPerson`). Otherwise this throws BrowserNotBoundError and
    * leaves the state live for that page.
@@ -412,14 +412,14 @@ export class ConnectFlow {
   async complete(args: {
     code: string;
     state: string;
-    browserSecret?: string;
+    browserNonce?: string;
     confirmedByPerson?: boolean;
   }): Promise<CompleteResult> {
     const live = this.deps.pending.peek(args.state);
     if (!live) {
       throw new OAuthError('Unknown, expired, or already-used authorization state.');
     }
-    if (!args.confirmedByPerson && !sameBinding(live.browserBinding, args.browserSecret)) {
+    if (!args.confirmedByPerson && !sameBinding(live.browserBinding, args.browserNonce)) {
       throw new BrowserNotBoundError({
         ownerId: live.ownerId,
         provider: live.provider,
