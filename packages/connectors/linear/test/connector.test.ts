@@ -42,6 +42,60 @@ describe('linear connector definition', () => {
     expect(reads).toContain('linear_get_issue');
   });
 
+  it('splits each Linear upsert into a create without id and an update that requires it', () => {
+    // save_issue and save_document create without `id` and update with it.
+    // The gateway refuses an undeclared argument and a missing required one on
+    // a write, so these schemas are what keep a create from updating and an
+    // update from creating.
+    const byName = new Map(linearConnector.tools.map((t) => [t.name, t]));
+    const schema = (name: string) =>
+      byName.get(name)!.inputSchema as { properties: object; required?: string[] };
+    for (const name of ['linear_create_issue', 'linear_create_document']) {
+      expect(schema(name).properties, name).not.toHaveProperty('id');
+    }
+    for (const name of ['linear_update_issue', 'linear_update_document']) {
+      expect(schema(name).required, name).toContain('id');
+    }
+    expect(upstreamToolName(byName.get('linear_update_issue')!)).toBe('save_issue');
+    expect(upstreamToolName(byName.get('linear_create_document')!)).toBe('save_document');
+    expect(upstreamToolName(byName.get('linear_update_document')!)).toBe('save_document');
+    // A status update is only ever posted, never edited, through Roster.
+    expect(schema('linear_create_status_update').properties).not.toHaveProperty('id');
+  });
+
+  it('marks the updates as able to destroy, and the creates as only adding', () => {
+    const writes = linearConnector.tools.filter((t) => t.mutates);
+    expect(
+      writes
+        .filter((t) => t.destructive)
+        .map((t) => t.name)
+        .sort(),
+    ).toEqual(['linear_update_document', 'linear_update_issue']);
+    expect(
+      writes
+        .filter((t) => !t.destructive)
+        .map((t) => t.name)
+        .sort(),
+    ).toEqual([
+      'linear_create_comment',
+      'linear_create_document',
+      'linear_create_issue',
+      'linear_create_status_update',
+    ]);
+  });
+
+  it('offers the reads a workflow needs, none of which asks first', () => {
+    const reads = linearConnector.tools.filter((t) => !t.mutates).map((t) => t.name);
+    for (const name of [
+      'linear_list_issue_statuses',
+      'linear_list_documents',
+      'linear_get_document',
+      'linear_get_status_updates',
+    ]) {
+      expect(reads).toContain(name);
+    }
+  });
+
   it('does NOT bake the account param into tool schemas (the router injects it)', () => {
     for (const t of linearConnector.tools) {
       const props = (t.inputSchema as { properties?: Record<string, unknown> }).properties ?? {};

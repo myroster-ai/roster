@@ -20,6 +20,8 @@ const DESTRUCTIVE = [
   'clickup_update_task',
   'cloudflare_change',
   'craft_write',
+  'linear_update_document',
+  'linear_update_issue',
   'notion_update_page',
   'roster_call',
   'roster_disconnect_account',

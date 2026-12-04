@@ -46,6 +46,17 @@ const connector = defineConnector({
       mutates: true,
       inputSchema: { type: 'object', properties: { title: { type: 'string' } } },
     },
+    {
+      // An upsert, like Linear's save_issue: without `id` it would create.
+      name: 'fake_update',
+      description: 'write',
+      mutates: true,
+      inputSchema: {
+        type: 'object',
+        properties: { id: { type: 'string' }, title: { type: 'string' } },
+        required: ['id'],
+      },
+    },
   ],
 });
 
@@ -183,6 +194,36 @@ describe('write gate', () => {
     expect(res.content[0]?.text).toContain('fake_create does not take "id". It takes title.');
     expect(seen).toEqual([]);
     expect(calls).toEqual([]);
+  });
+
+  it('refuses a write missing a required argument, before anyone is asked', async () => {
+    // Without `id` an upsert creates, under a prompt that said update.
+    const { router, calls } = await harness();
+    const { confirmer, seen } = recordingConfirmer({ approved: true });
+    for (const args of [{ title: 'x' }, { id: '', title: 'x' }, { id: null, title: 'x' }]) {
+      const res = await router.call(
+        'fake_update',
+        { account: 'business', ...args },
+        { ownerId: OWNER, confirmWrite: confirmer },
+      );
+      expect(res.isError, JSON.stringify(args)).toBe(true);
+      expect(res.content[0]?.text).toContain('fake_update needs "id". Nothing was changed.');
+    }
+    expect(seen).toEqual([]);
+    expect(calls).toEqual([]);
+  });
+
+  it('lets a write with its required arguments through to the prompt', async () => {
+    const { router, calls } = await harness();
+    const { confirmer, seen } = recordingConfirmer({ approved: true });
+    const res = await router.call(
+      'fake_update',
+      { account: 'business', id: 'ISSUE-1', title: 'x' },
+      { ownerId: OWNER, confirmWrite: confirmer },
+    );
+    expect(res.isError).toBe(false);
+    expect(seen).toHaveLength(1);
+    expect(calls).toEqual(['fake_update']);
   });
 
   it('leaves reads alone, which nobody approves', async () => {

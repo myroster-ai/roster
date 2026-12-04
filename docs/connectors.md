@@ -28,18 +28,32 @@ the first time someone connects an account.
 **Connect:** ask the assistant to connect a Linear account and give it a name.
 Open the link, pick the workspace on Linear's page, approve.
 
-| Tool                    | What it does                                       |            |
-| ----------------------- | -------------------------------------------------- | ---------- |
-| `linear_list_issues`    | List issues, filtered by team, assignee or state   |            |
-| `linear_get_issue`      | Get one issue by its identifier, such as `ENG-123` |            |
-| `linear_list_teams`     | List the teams the account can see                 |            |
-| `linear_list_projects`  | List projects, optionally for one team             |            |
-| `linear_create_issue`   | Create an issue in a team                          | asks first |
-| `linear_create_comment` | Comment on an issue                                | asks first |
+| Tool                          | What it does                                                                              |            |
+| ----------------------------- | ----------------------------------------------------------------------------------------- | ---------- |
+| `linear_list_issues`          | List issues, filtered by team, assignee or state                                          |            |
+| `linear_get_issue`            | Get one issue by its identifier, such as `ENG-123`                                        |            |
+| `linear_list_teams`           | List the teams the account can see                                                        |            |
+| `linear_list_projects`        | List projects, optionally for one team                                                    |            |
+| `linear_list_issue_statuses`  | List a team's workflow states, such as "In Review"                                        |            |
+| `linear_list_documents`       | List or search documents                                                                  |            |
+| `linear_get_document`         | Read a document                                                                           |            |
+| `linear_get_status_updates`   | Read project updates                                                                      |            |
+| `linear_create_issue`         | Create an issue in a team                                                                 | asks first |
+| `linear_update_issue`         | Change an issue: status, assignee, fields, and "blocked by", "blocks" and "related" links | asks first |
+| `linear_create_comment`       | Comment on an issue                                                                       | asks first |
+| `linear_create_status_update` | Post a project update, with its health                                                    | asks first |
+| `linear_create_document`      | Create a document in a project, issue or team                                             | asks first |
+| `linear_update_document`      | Change a document's title or content                                                      | asks first |
 
 Good to know:
 
-- Roster creates issues and comments; it does not edit or delete existing ones.
+- Linear has one tool for creating and updating each kind of thing. Roster
+  splits it in two, so the prompt says whether something is new or a change,
+  and a create can never change an existing issue or document.
+- Links between issues are added without touching the existing ones; removing
+  one is its own field (`removeBlockedBy` and the like).
+- Roster does not delete issues or documents, and does not edit a project update
+  once it is posted. `roster_call` reaches those, always after asking.
 - Linear's tokens last 24 hours and are renewed by Roster when the account is
   used.
 

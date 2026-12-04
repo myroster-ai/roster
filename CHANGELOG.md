@@ -9,6 +9,21 @@ always listed under "Changed" or "Removed" with what to do about them.
 
 ## [Unreleased]
 
+### Added
+
+- Linear: move an issue to another status and change its fields, add or remove
+  "blocked by", "blocks" and "related" links (`linear_update_issue`), post a
+  project update (`linear_create_status_update`), and create, read and edit
+  documents. Reading a team's statuses, documents and project updates needs no
+  approval; every change asks first. Creating and updating are separate tools,
+  so a create can never change something that exists.
+
+### Changed
+
+- A write that leaves out an argument its tool requires is refused before
+  anyone is asked, with the name of what is missing. Before, it reached the
+  provider, which for an update without an id could have meant a create.
+
 ## [0.4.0] - 2026-12-03
 
 ### Added
