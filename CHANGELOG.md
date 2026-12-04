@@ -9,6 +9,16 @@ always listed under "Changed" or "Removed" with what to do about them.
 
 ## [Unreleased]
 
+### Added
+
+- Linear: milestones (list, read, create, change), projects (read, create,
+  change status, lead, dates, teams and links), cycles, issue labels (list,
+  create), people, and comments on issues, projects, documents and milestones.
+  `linear_create_issue` can now place a new issue in a project, milestone,
+  cycle and status, assign and label it, and link it to the issues it blocks or
+  is blocked by, in one call; `linear_update_issue` can set its milestone.
+  Every change asks first, unless the account is trusted.
+
 ## [0.5.1] - 2026-12-04
 
 ### Changed

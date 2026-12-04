@@ -38,12 +38,24 @@ Open the link, pick the workspace on Linear's page, approve.
 | `linear_list_documents`       | List or search documents                                                                  |            |
 | `linear_get_document`         | Read a document                                                                           |            |
 | `linear_get_status_updates`   | Read project updates                                                                      |            |
-| `linear_create_issue`         | Create an issue in a team                                                                 | asks first |
+| `linear_get_project`          | Read a project, with its milestones, members or resources                                 |            |
+| `linear_list_milestones`      | List a project's milestones                                                               |            |
+| `linear_get_milestone`        | Read one milestone                                                                        |            |
+| `linear_list_cycles`          | List a team's cycles, or the current one                                                  |            |
+| `linear_list_issue_labels`    | List issue labels                                                                         |            |
+| `linear_list_users`           | List people, or find one by name or email                                                 |            |
+| `linear_list_comments`        | Read the comments on an issue, project, document or milestone                             |            |
+| `linear_create_issue`         | Create an issue, already in a project, milestone, cycle or status if you like             | asks first |
 | `linear_update_issue`         | Change an issue: status, assignee, fields, and "blocked by", "blocks" and "related" links | asks first |
 | `linear_create_comment`       | Comment on an issue                                                                       | asks first |
 | `linear_create_status_update` | Post a project update, with its health                                                    | asks first |
 | `linear_create_document`      | Create a document in a project, issue or team                                             | asks first |
 | `linear_update_document`      | Change a document's title or content                                                      | asks first |
+| `linear_create_milestone`     | Add a milestone to a project                                                              | asks first |
+| `linear_update_milestone`     | Change a milestone's name, description or target date                                     | asks first |
+| `linear_create_project`       | Create a project                                                                          | asks first |
+| `linear_update_project`       | Change a project: status, lead, dates, teams, description, links                          | asks first |
+| `linear_create_issue_label`   | Create an issue label                                                                     | asks first |
 
 Good to know:
 

@@ -18,7 +18,10 @@ describe('linear connector definition', () => {
   it('exposes a curated (not exhaustive) tool set, all linear_-prefixed', () => {
     const names = linearConnector.tools.map((t) => t.name);
     expect(names.length).toBeGreaterThanOrEqual(4);
-    expect(names.length).toBeLessThan(15); // curated, never the whole surface
+    // Curated, never the whole surface: Linear's server lists about 100 tools,
+    // most of them for its own app (notifications, customers, diffs, releases).
+    // roster_call reaches the rest, always after asking.
+    expect(names.length).toBeLessThan(30);
     for (const n of names) expect(n).toMatch(/^linear_/);
     expect(new Set(names).size).toBe(names.length); // unique
   });
@@ -50,12 +53,27 @@ describe('linear connector definition', () => {
     const byName = new Map(linearConnector.tools.map((t) => [t.name, t]));
     const schema = (name: string) =>
       byName.get(name)!.inputSchema as { properties: object; required?: string[] };
-    for (const name of ['linear_create_issue', 'linear_create_document']) {
+    for (const name of [
+      'linear_create_issue',
+      'linear_create_document',
+      'linear_create_milestone',
+      'linear_create_project',
+      'linear_create_issue_label',
+    ]) {
       expect(schema(name).properties, name).not.toHaveProperty('id');
     }
-    for (const name of ['linear_update_issue', 'linear_update_document']) {
+    for (const name of [
+      'linear_update_issue',
+      'linear_update_document',
+      'linear_update_milestone',
+      'linear_update_project',
+    ]) {
       expect(schema(name).required, name).toContain('id');
     }
+    expect(upstreamToolName(byName.get('linear_create_milestone')!)).toBe('save_milestone');
+    expect(upstreamToolName(byName.get('linear_update_milestone')!)).toBe('save_milestone');
+    expect(upstreamToolName(byName.get('linear_create_project')!)).toBe('save_project');
+    expect(upstreamToolName(byName.get('linear_update_project')!)).toBe('save_project');
     expect(upstreamToolName(byName.get('linear_update_issue')!)).toBe('save_issue');
     expect(upstreamToolName(byName.get('linear_create_document')!)).toBe('save_document');
     expect(upstreamToolName(byName.get('linear_update_document')!)).toBe('save_document');
@@ -70,7 +88,12 @@ describe('linear connector definition', () => {
         .filter((t) => t.destructive)
         .map((t) => t.name)
         .sort(),
-    ).toEqual(['linear_update_document', 'linear_update_issue']);
+    ).toEqual([
+      'linear_update_document',
+      'linear_update_issue',
+      'linear_update_milestone',
+      'linear_update_project',
+    ]);
     expect(
       writes
         .filter((t) => !t.destructive)
@@ -80,6 +103,9 @@ describe('linear connector definition', () => {
       'linear_create_comment',
       'linear_create_document',
       'linear_create_issue',
+      'linear_create_issue_label',
+      'linear_create_milestone',
+      'linear_create_project',
       'linear_create_status_update',
     ]);
   });
@@ -91,6 +117,13 @@ describe('linear connector definition', () => {
       'linear_list_documents',
       'linear_get_document',
       'linear_get_status_updates',
+      'linear_get_project',
+      'linear_list_milestones',
+      'linear_get_milestone',
+      'linear_list_cycles',
+      'linear_list_issue_labels',
+      'linear_list_users',
+      'linear_list_comments',
     ]) {
       expect(reads).toContain(name);
     }
