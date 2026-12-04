@@ -12,16 +12,42 @@ export class AccountNotFoundError extends Error {
   }
 }
 
-/** The account exists but cannot be used right now (needs_reauth/revoked/etc.). */
+/** Why an account cannot be used, as the person would put it. */
+const UNAVAILABLE_BECAUSE: Record<string, string> = {
+  needs_reauth: 'the provider no longer accepts its sign-in',
+  revoked: 'its access was withdrawn at the provider',
+  reauth_required_system: 'Roster can no longer read its stored sign-in',
+  no_token: 'it has no stored sign-in',
+  token_expired: 'its sign-in expired and this Roster does not renew it',
+};
+
+/**
+ * The account exists but cannot be used right now (needs_reauth/revoked/etc.).
+ *
+ * The message says why, in words a person or an assistant can read. What to
+ * do about it depends on who is reading, so it is left to the caller: the
+ * gateway tells an assistant which tool reconnects an account, and tells a
+ * person on an approval page to ask their assistant. `needsReconnect` is false
+ * only for `refresh_failed`, a renewal that did not go through while the
+ * account is still marked usable, which may pass on its own.
+ */
 export class AccountUnavailableError extends Error {
   readonly code = 'account_unavailable';
+  readonly needsReconnect: boolean;
   constructor(
-    provider: string,
-    alias: string,
+    readonly provider: string,
+    readonly alias: string,
     readonly status: string,
   ) {
-    super(`Account "${alias}" (${provider}) is unavailable: ${status}`);
+    const needsReconnect = status !== 'refresh_failed';
+    super(
+      needsReconnect
+        ? `Account "${alias}" (${provider}) needs connecting again: ` +
+            `${UNAVAILABLE_BECAUSE[status] ?? status}.`
+        : `Account "${alias}" (${provider}) could not be renewed just now.`,
+    );
     this.name = 'AccountUnavailableError';
+    this.needsReconnect = needsReconnect;
   }
 }
 

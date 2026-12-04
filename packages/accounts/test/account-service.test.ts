@@ -271,3 +271,42 @@ describe('AccountService', () => {
     expect(serialized).not.toMatch(/enc|token/i);
   });
 });
+
+describe('the message of an unusable account', () => {
+  // Says why in words. What to do is the gateway's to add: it knows whether an
+  // assistant or a person is reading, and which tool reconnects an account.
+  it('says the account needs connecting again, and why, for every status that needs it', () => {
+    for (const status of [
+      'needs_reauth',
+      'revoked',
+      'reauth_required_system',
+      'no_token',
+      'token_expired',
+    ]) {
+      const err = new AccountUnavailableError('linear', 'work', status);
+      expect(err.message, status).toMatch(
+        /^Account "work" \(linear\) needs connecting again: .+\.$/,
+      );
+      // In words, not as the internal status name.
+      expect(err.message, status).not.toContain(status);
+      expect(err.needsReconnect, status).toBe(true);
+    }
+  });
+
+  it('says a renewal that did not go through may pass, without asking for a reconnect', () => {
+    const err = new AccountUnavailableError('gmail', 'personal', 'refresh_failed');
+    expect(err.message).toBe('Account "personal" (gmail) could not be renewed just now.');
+    expect(err.needsReconnect).toBe(false);
+  });
+
+  it('names no gateway tool, and keeps what callers branch on', () => {
+    const err = new AccountUnavailableError('linear', 'work', 'needs_reauth');
+    expect(err.message).not.toMatch(/roster_/);
+    expect(err).toMatchObject({
+      code: 'account_unavailable',
+      status: 'needs_reauth',
+      provider: 'linear',
+      alias: 'work',
+    });
+  });
+});

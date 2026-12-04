@@ -314,7 +314,9 @@ because it cannot be approved safely as it is, such as Cloudflare's `execute`.
 | `verify_needed` | A renewal timed out and Roster cannot tell whether it went through. It checks again on the next use.                             |
 | `revoked`       | Access was withdrawn at the provider. Connect it again.                                                                          |
 
-Reconnecting under the same name keeps the name working. It has to be the same
+When the assistant uses an account in one of these states, Roster's answer tells
+it to reconnect the account under the same name and give you the link, so it can
+ask you mid-task. Reconnecting under the same name keeps the name working. It has to be the same
 provider account as before; Roster refuses to quietly point an existing name at
 a different account.
 

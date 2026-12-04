@@ -18,7 +18,7 @@ import {
 } from '@modelcontextprotocol/sdk/types.js';
 import { AliasTakenError, type AccountService } from '@roster/accounts';
 import { isWriteMode, WRITE_MODES } from '@roster/core-domain';
-import type { ConnectorRouter, ToolAnnotations } from './connector-router';
+import { CONNECT_TOOL, type ConnectorRouter, type ToolAnnotations } from './connector-router';
 import { assertValidAlias, type ConnectFlow } from './connect-flow';
 import type { RevokeService } from './revoke-service';
 import type { ServerIdentity } from './brand';
@@ -170,7 +170,7 @@ const MANAGEMENT_TOOLS: ManagementTool[] = [
     handler: async (_args, _ctx, deps) => (deps.router ? deps.router.providers() : []),
   },
   {
-    name: 'roster_connect_account',
+    name: CONNECT_TOOL,
     description:
       'Start connecting an account. Returns a URL the USER must open in a browser ' +
       'to approve access; the account appears under the chosen alias once they do.',
