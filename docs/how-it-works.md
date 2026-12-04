@@ -182,7 +182,7 @@ elicitation):
 Roster is about to perform a WRITE on work (alice@example.com).
 Tool: linear_create_issue
 Arguments (2): team: ENG · title: Login button does nothing on Safari
-Approve?
+Approve? To skip these for "work", tell your assistant: trust work
 ```
 
 - The prompt names the account first, because with several accounts the typical
@@ -196,8 +196,16 @@ Approve?
 - A write tool takes only the arguments it declares. Anything else is refused
   before you are asked, because the provider might act on it: Linear's tool
   behind `linear_create_issue` updates an existing issue when given an `id`.
+- The last line says how to stop the prompts for that account: trust it (see
+  "Trusted accounts" below). It is left off where trust would not skip the
+  prompt: `roster_call`, and renaming, disconnecting or changing the mode of an
+  account.
 - Anything except accepting is a refusal: declining, closing the prompt, not
-  answering within 60 seconds, a dropped connection.
+  answering within 4 minutes, a dropped connection. When nobody answers, the
+  assistant is told it can offer to trust the account. Four minutes is long
+  enough to come back from another window, and shorter than the 5 minutes after
+  which Railway closes a response that sends nothing; a proxy of your own in
+  front of Roster may need the same allowance.
 - A client that cannot show prompts never gets a write made without asking.
   With sign-in on, Roster answers it with a one-time link to a page on this
   Roster that shows the same account, tool and arguments, and the change is

@@ -37,6 +37,13 @@ export interface WriteRequest {
    */
   impact?: string;
   /**
+   * The account could be set to trusted, so this prompt would not appear for
+   * this tool. True for a connector's own write tools only: roster_call and the
+   * account tools ask on a trusted account too, so offering trust there would
+   * promise something it does not do.
+   */
+  trustable?: boolean;
+  /**
    * Make the change. Given by the caller so that, when the client cannot show
    * a prompt, the change can wait for approval on a page and run from there
    * (write-approvals.ts). Never called by a confirmer that only says yes or no.
@@ -80,8 +87,27 @@ export function describeAccount(req: WriteRequest): string {
  * Stated here instead of left to the SDK's default, because the refusal that
  * follows quotes it, and a number that changed with a dependency upgrade would
  * turn that sentence into a lie.
+ *
+ * Four minutes, not the SDK's 60 seconds: a person working in several sessions
+ * is often in another one when the prompt appears. Not longer, because nothing
+ * is sent on the open response while the prompt waits, and proxies close a
+ * response that has been silent for a while. Railway, where the team install
+ * runs, closes one after 5 minutes with no data.
  */
-export const CONFIRM_TIMEOUT_MS = 60_000;
+export const CONFIRM_TIMEOUT_MS = 4 * 60_000;
+
+/** The timeout as people say it, for the refusal that quotes it. */
+const CONFIRM_TIMEOUT_WORDS = `${CONFIRM_TIMEOUT_MS / 60_000} minutes`;
+
+/**
+ * What to tell the person who is tired of the prompt, in their own words.
+ *
+ * On the prompt itself, because that is where someone approving their tenth
+ * change in a row is looking, and nowhere else would they learn trust exists.
+ */
+export function trustHint(alias: string): string {
+  return `To skip these for "${alias}", tell your assistant: trust ${alias}`;
+}
 
 /** Longest argument shown, name included. The middle of a longer one is cut. */
 const MAX_ARGUMENT_CHARS = 120;
@@ -149,7 +175,8 @@ export function confirmationMessage(req: WriteRequest): string {
     // produced "…access to on business (work@example.com)".
     oneLine(`Roster is about to ${req.impact ?? 'perform a WRITE on'} ${describeAccount(req)}.`),
     summariseWrite(req),
-    'Approve?',
+    // "Approve?" first, so a terminal that cuts the line keeps the question.
+    req.trustable ? oneLine(`Approve? ${trustHint(req.alias)}`) : 'Approve?',
   ].join('\n');
 }
 
@@ -246,8 +273,16 @@ export class ElicitWriteConfirmer implements WriteConfirmer {
         return {
           approved: false,
           reason:
-            `Nobody answered the confirmation prompt within ${CONFIRM_TIMEOUT_MS / 1000} seconds. ` +
-            `Ask again when you are ready to answer it.`,
+            `Nobody answered the confirmation prompt within ${CONFIRM_TIMEOUT_WORDS}. ` +
+            `Ask again when you are ready to answer it.` +
+            // The person may be working elsewhere and will keep missing it.
+            // A model told only "ask again" asks again; told this, it can say
+            // how to stop the prompts.
+            (req.trustable
+              ? ` If they would rather not be asked for each change on "${req.alias}", ` +
+                `tell them they can trust this account: roster_set_account_mode with ` +
+                `mode "trusted", which asks them once.`
+              : ''),
         };
       }
       const message = err instanceof Error ? err.message : String(err);

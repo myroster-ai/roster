@@ -270,6 +270,25 @@ describe('write gate', () => {
     expect(confirmationMessage(seen[0] as WriteRequest)).toContain(
       'Tool: delete_everything (through roster_call)',
     );
+    // Trust would not skip this prompt, so the prompt does not offer it.
+    expect(seen[0]?.trustable).toBe(false);
+    expect(confirmationMessage(seen[0] as WriteRequest)).not.toContain('trust');
+  });
+
+  it("offers trust on a connector's own write, which trust would let through", async () => {
+    const { router } = await harness();
+    const { confirmer, seen } = recordingConfirmer({ approved: false });
+    await router.call(
+      'fake_create',
+      { account: 'business', title: 'x' },
+      { ownerId: OWNER, confirmWrite: confirmer },
+    );
+    expect(seen[0]?.trustable).toBe(true);
+    expect(
+      confirmationMessage(seen[0] as WriteRequest)
+        .split('\n')
+        .at(-1),
+    ).toBe('Approve? To skip these for "business", tell your assistant: trust business');
   });
 
   it('refuses before prompting when the alias is unknown', async () => {
@@ -532,9 +551,32 @@ describe('ElicitWriteConfirmer — the prompt a real client renders', () => {
     expect(decision).toEqual({
       approved: false,
       reason:
-        'Nobody answered the confirmation prompt within 60 seconds. ' +
+        'Nobody answered the confirmation prompt within 4 minutes. ' +
         'Ask again when you are ready to answer it.',
     });
+  });
+
+  it('tells the model the account can be trusted, when the prompt for a trustable write times out', async () => {
+    // Someone working in another session keeps missing the prompt; "ask again"
+    // alone has the model ask again into the same silence.
+    const server = {
+      getClientCapabilities: () => ({ elicitation: {} }),
+      elicitInput: () =>
+        Promise.reject(new McpError(ErrorCode.RequestTimeout, 'Request timed out')),
+    } as unknown as ConstructorParameters<typeof ElicitWriteConfirmer>[0];
+    const decision = await new ElicitWriteConfirmer(server).confirm({ ...REQ, trustable: true });
+    expect(decision.approved).toBe(false);
+    expect(decision.reason).toContain('within 4 minutes');
+    expect(decision.reason).toContain(
+      'they can trust this account: roster_set_account_mode with mode "trusted"',
+    );
+  });
+
+  it('waits long enough to come back from another session, and less than a proxy allows', () => {
+    // Railway closes a response with no data for 5 minutes; the prompt sends
+    // nothing while it waits.
+    expect(CONFIRM_TIMEOUT_MS).toBeGreaterThanOrEqual(2 * 60_000);
+    expect(CONFIRM_TIMEOUT_MS).toBeLessThan(5 * 60_000);
   });
 
   it('keeps the cause for any other failure', async () => {
