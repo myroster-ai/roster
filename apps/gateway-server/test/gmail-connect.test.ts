@@ -160,8 +160,11 @@ function harness(opts: { email?: string; withRefreshToken?: boolean; grantedScop
     staticClients: new Map([['gmail', { clientId: CLIENT_ID, clientSecret: 'GOCSPX-shh' }]]),
   });
 
+  // The browser cookie each started flow would carry, by state.
+  const browserNonces = new Map<string, string>();
   const start = async () => {
     const started = await flow.start({ ownerId: OWNER, provider: 'gmail', alias: 'work' });
+    browserNonces.set(started.state, started.browserNonce);
     const url = new URL(started.authorizeUrl);
     sentNonce = url.searchParams.get('nonce') ?? undefined;
     return url;
@@ -172,7 +175,11 @@ function harness(opts: { email?: string; withRefreshToken?: boolean; grantedScop
     dir,
     start,
     complete: (url: URL) =>
-      flow.complete({ code: 'the-code', state: url.searchParams.get('state') as string }),
+      flow.complete({
+        code: 'the-code',
+        state: url.searchParams.get('state') as string,
+        browserNonce: browserNonces.get(url.searchParams.get('state') as string),
+      }),
     tokenForm: () => tokenForm,
     requested,
   };

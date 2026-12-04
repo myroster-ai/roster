@@ -11,6 +11,16 @@ always listed under "Changed" or "Removed" with what to do about them.
 
 ### Security
 
+- Connecting an account is now tied to the browser that started it. Pressing
+  Continue gives that browser a cookie for the one connection, and the
+  provider's callback connects straight away only when it comes back with it.
+  Any other browser gets a page that names whose Roster the account joins and
+  connects only when the person presses Connect. Before, a provider's consent
+  page forwarded to someone else would have stored their account under the
+  sender's name.
+- `SECURITY.md` and the Claude Code guide now say plainly that an API token
+  approves writes too: an assistant that can read the token can approve its own
+  changes. Approving with a passkey is planned.
 - The approval prompt and the approval page remove invisible characters from
   what they show (a right-to-left override could make an address read
   backwards). The prompt also says how much of a long value is cut

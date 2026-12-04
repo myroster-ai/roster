@@ -28,7 +28,8 @@
 import { createHash } from 'node:crypto';
 import express, { Router, type Request, type Response } from 'express';
 import { redactSecrets } from '@roster/redaction';
-import type { ConnectFlow } from './connect-flow';
+import { BrowserNotBoundError, type CompleteResult, type ConnectFlow } from './connect-flow';
+import { cookieHeader, readCookie } from './cookies';
 import type { OwnerResolver } from './auth';
 import { UnauthenticatedError } from './auth';
 
@@ -136,8 +137,55 @@ export function postedFromHere(req: Request, origin: string): boolean {
   return site === undefined || site === 'same-origin';
 }
 
+/**
+ * The cookie that ties a connection to the browser that started it.
+ *
+ * One per flow, named after a digest of its `state`, so two connections
+ * started in one browser do not overwrite each other, and the callback knows
+ * which cookie to read from the `state` it is given. Over https it carries the
+ * `__Host-` prefix, which browsers accept only for a Secure cookie with
+ * `Path=/` and no Domain, so no other site or subdomain can set it.
+ */
+export function connectCookieName(state: string, secure: boolean): string {
+  const id = createHash('sha256').update(state).digest('hex').slice(0, 16);
+  return `${secure ? '__Host-' : ''}roster-connect-${id}`;
+}
+
+function connectCookie(state: string, value: string, secure: boolean, maxAgeSec: number): string {
+  return cookieHeader(connectCookieName(state, secure), value, {
+    path: secure ? '/' : '/connect',
+    maxAgeSec,
+    secure,
+  });
+}
+
 export function createConnectRouter(flow: ConnectFlow, resolver: OwnerResolver): Router {
   const router = Router();
+  /** Whether this Roster is served over https, and its cookies can be Secure. */
+  const secure = (): boolean => flow.publicOrigin.startsWith('https:');
+  /** Hand the starting browser its cookie, for as long as the authorization lives. */
+  const bindBrowser = (res: Response, state: string, browserNonce: string): void => {
+    const maxAgeSec = Math.ceil(flow.pendingTtlMs / 1000);
+    res.append('Set-Cookie', connectCookie(state, browserNonce, secure(), maxAgeSec));
+  };
+
+  /** The page after a connection is stored. Clears the flow's cookie. */
+  const connected = (res: Response, state: string, r: CompleteResult): void => {
+    res.append('Set-Cookie', connectCookie(state, '', secure(), 0));
+    const person = resolver.nameFor?.(r.ownerId);
+    send(
+      res,
+      200,
+      'Account connected',
+      `<p><strong>${escapeHtml(r.provider)}</strong> is now connected${
+        person ? ` to the Roster of <strong>${escapeHtml(person)}</strong>` : ''
+      } as <code>${escapeHtml(r.alias)}</code>${
+        r.accountEmail ? ` (${escapeHtml(r.accountEmail)})` : ''
+      }.</p>
+       <p>You can close this tab and use it by name, e.g.
+       <code>account: "${escapeHtml(r.alias)}"</code>.</p>`,
+    );
+  };
 
   /**
    * The browser entry point, half one: say what the link will do.
@@ -209,14 +257,15 @@ export function createConnectRouter(flow: ConnectFlow, resolver: OwnerResolver):
       }
       const body = (req.body ?? {}) as Record<string, unknown>;
       const ticket = typeof body.t === 'string' ? body.t : '';
-      const authorizeUrl = ticket ? flow.redeemTicket(ticket) : undefined;
-      if (!authorizeUrl) {
+      const started = ticket ? flow.redeemTicket(ticket) : undefined;
+      if (!started) {
         linkExpired(res);
         return;
       }
+      bindBrowser(res, started.state, started.browserNonce);
       // The Location carries the OAuth `state`. Nothing in front of us should
       // keep a copy of it. 303, so the browser follows with a GET.
-      res.set('Cache-Control', 'no-store').redirect(303, authorizeUrl);
+      res.set('Cache-Control', 'no-store').redirect(303, started.authorizeUrl);
     },
   );
 
@@ -229,8 +278,11 @@ export function createConnectRouter(flow: ConnectFlow, resolver: OwnerResolver):
         const ownerId = await resolver.resolve(req.headers as Record<string, string | undefined>);
         const provider = String(req.params.provider);
         const alias = typeof req.query.alias === 'string' ? req.query.alias : '';
-        const { authorizeUrl } = await flow.start({ ownerId, provider, alias });
-        res.redirect(302, authorizeUrl);
+        const started = await flow.start({ ownerId, provider, alias });
+        // A client that is not a browser drops the cookie; whoever then opens
+        // the link finishes on the page that asks them first.
+        bindBrowser(res, started.state, started.browserNonce);
+        res.redirect(302, started.authorizeUrl);
       } catch (err) {
         respondError(res, err);
       }
@@ -264,25 +316,86 @@ export function createConnectRouter(flow: ConnectFlow, resolver: OwnerResolver):
       }
 
       try {
-        const r = await flow.complete({ code, state });
-        const person = resolver.nameFor?.(r.ownerId);
-        send(
-          res,
-          200,
-          'Account connected',
-          `<p><strong>${escapeHtml(r.provider)}</strong> is now connected${
-            person ? ` to the Roster of <strong>${escapeHtml(person)}</strong>` : ''
-          } as <code>${escapeHtml(r.alias)}</code>${
-            r.accountEmail ? ` (${escapeHtml(r.accountEmail)})` : ''
-          }.</p>
-           <p>You can close this tab and use it by name, e.g.
-           <code>account: "${escapeHtml(r.alias)}"</code>.</p>`,
-        );
+        const browserNonce = readCookie(req, connectCookieName(state, secure()));
+        connected(res, state, await flow.complete({ code, state, browserNonce }));
       } catch (err) {
+        if (err instanceof BrowserNotBoundError) {
+          confirmElsewhere(res, code, state, err);
+          return;
+        }
         respondError(res, err);
       }
     })();
   });
+
+  /**
+   * The confirmation for a callback that came back to another browser: the
+   * person read whose Roster this joins and pressed Connect. Posted from that
+   * page only, like the Continue button.
+   */
+  router.post(
+    '/connect/:provider/callback',
+    express.urlencoded({ extended: false, limit: '8kb' }),
+    (req: Request, res: Response) => {
+      void (async () => {
+        if (!postedFromHere(req, flow.publicOrigin)) {
+          send(
+            res,
+            403,
+            'Start again',
+            '<p>This connection has to be confirmed on its own page. Start it again.</p>',
+          );
+          return;
+        }
+        const body = (req.body ?? {}) as Record<string, unknown>;
+        const code = typeof body.code === 'string' ? body.code : '';
+        const state = typeof body.state === 'string' ? body.state : '';
+        if (!code || !state) {
+          send(res, 400, 'Invalid confirmation', '<p>Start the connection again.</p>');
+          return;
+        }
+        try {
+          connected(res, state, await flow.complete({ code, state, confirmedByPerson: true }));
+        } catch (err) {
+          respondError(res, err);
+        }
+      })();
+    },
+  );
+
+  /**
+   * Nothing is exchanged yet. The usual way here is finishing on another
+   * device or browser than the one that started; the other is a consent link
+   * someone else sent. The page tells the two apart for the person: it names
+   * whose Roster the account joins, and connects only when they say so.
+   */
+  const confirmElsewhere = (
+    res: Response,
+    code: string,
+    state: string,
+    err: BrowserNotBoundError,
+  ): void => {
+    const { view } = err;
+    const person = resolver.nameFor?.(view.ownerId);
+    const whose = person ? `the Roster of <strong>${escapeHtml(person)}</strong>` : 'this Roster';
+    send(
+      res,
+      200,
+      `Connect ${view.providerName}?`,
+      `<p>This browser did not start this connection. Connecting adds the
+       <strong>${escapeHtml(view.providerName)}</strong> account you just approved to ${whose},
+       under the name <code>${escapeHtml(view.alias)}</code>.</p>
+       <form method="post" action="/connect/${escapeHtml(encodeURIComponent(view.provider))}/callback">
+         <input type="hidden" name="code" value="${escapeHtml(code)}">
+         <input type="hidden" name="state" value="${escapeHtml(state)}">
+         <button type="submit">Connect it</button>
+       </form>
+       <p class="note">Connect only if ${person ? `you are ${escapeHtml(person)} and ` : ''}you
+       started this yourself, on another browser or device. If someone sent you a link, close
+       this tab: the account would be theirs to use. Nothing is saved until you press Connect.</p>`,
+      '',
+    );
+  };
 
   return router;
 }

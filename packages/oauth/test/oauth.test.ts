@@ -337,6 +337,7 @@ describe('pending authorization store', () => {
     provider: 'example',
     alias: 'business',
     redirectUri: REDIRECT,
+    browserBinding: 'digest-of-the-browser-nonce',
     createdAt,
   });
 
@@ -351,6 +352,19 @@ describe('pending authorization store', () => {
     s.put(entry('st', 1000));
     expect(s.take('st')).toBeDefined();
     expect(s.take('st')).toBeUndefined();
+  });
+
+  it('lets a callback look before it spends the state', () => {
+    let t = 1000;
+    const s = new PendingAuthorizationStore({ now: () => t }, 60_000);
+    s.put(entry('st', 1000));
+    expect(s.peek('st')?.ownerId).toBe('owner-1');
+    expect(s.peek('st')).toBeDefined();
+    expect(s.take('st')).toBeDefined();
+    expect(s.peek('st')).toBeUndefined();
+    s.put(entry('old', 1000));
+    t = 1000 + 60_001;
+    expect(s.peek('old')).toBeUndefined();
   });
 
   it('keeps at most a set number in flight per owner, dropping the oldest', () => {
