@@ -9,6 +9,8 @@ always listed under "Changed" or "Removed" with what to do about them.
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-04
+
 ### Security
 
 - Connecting an account is now tied to the browser that started it. Pressing
