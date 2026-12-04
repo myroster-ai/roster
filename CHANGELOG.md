@@ -21,6 +21,20 @@ always listed under "Changed" or "Removed" with what to do about them.
 - `SECURITY.md` and the Claude Code guide now say plainly that an API token
   approves writes too: an assistant that can read the token can approve its own
   changes. Approving with a passkey is planned.
+- The approval prompt and the approval page remove invisible characters from
+  what they show (a right-to-left override could make an address read
+  backwards). The prompt also says how much of a long value is cut
+  (`…[412 not shown]…`) and caps a tool name, which `roster_call` takes from
+  the model. An `account` argument that `roster_call` passes on to the provider
+  is now shown in both.
+- After a write is approved, Roster reads the account again and does not write
+  if it was made read-only meanwhile, or if its name now belongs to another
+  account. Changing an account's mode, renaming and disconnecting check the
+  same, so a disconnect approved for one account cannot remove another that
+  took its name. This holds for approvals on the approval page too.
+- Roster's own tools now count against the per-person rate limit, and changing
+  an account's mode, renaming and disconnecting have a tighter budget of their
+  own. Unfinished connections and connect links are capped per person.
 
 ## [0.7.0] - 2026-12-04
 

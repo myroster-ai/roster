@@ -20,6 +20,7 @@ import {
   type PendingChangeView,
   type WriteApprovals,
 } from './write-approvals.js';
+import { withoutInvisible } from './write-gate.js';
 
 /** Longest argument value shown in full. Longer ones are cut, and say so. */
 const MAX_VALUE_CHARS = 4000;
@@ -27,12 +28,13 @@ const MAX_VALUE_CHARS = 4000;
 function shownValue(value: unknown): string {
   // A list of plain strings (recipients, labels) reads as a list, not as JSON.
   const plainList = Array.isArray(value) && value.every((item) => typeof item === 'string');
-  const text =
+  const text = withoutInvisible(
     typeof value === 'string'
       ? value
       : plainList
         ? (value as string[]).join(', ')
-        : (JSON.stringify(value, null, 2) ?? String(value));
+        : (JSON.stringify(value, null, 2) ?? String(value)),
+  );
   return text.length <= MAX_VALUE_CHARS
     ? text
     : `${text.slice(0, MAX_VALUE_CHARS)}… (${text.length - MAX_VALUE_CHARS} more characters)`;
@@ -54,10 +56,13 @@ function changePage(
     ? `<code>${escapeHtml(request.alias)}</code> (${escapeHtml(request.accountEmail)})`
     : `<code>${escapeHtml(request.alias)}</code>`;
   const rows = [
-    ['Tool', request.tool],
-    ...Object.entries(request.args)
-      .filter(([name]) => name !== 'account')
-      .map(([name, value]) => [name, shownValue(value)]),
+    ['Tool', withoutInvisible(request.tool)],
+    // Every argument the provider will get. Roster's own `account` was taken
+    // out before the request was made; one that is still here is passed on.
+    ...Object.entries(request.args).map(([name, value]) => [
+      withoutInvisible(name),
+      shownValue(value),
+    ]),
   ]
     .map(
       ([name, value]) =>

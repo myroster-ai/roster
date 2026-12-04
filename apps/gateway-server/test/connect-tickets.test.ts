@@ -8,7 +8,12 @@
 
 import { describe, expect, it } from 'vitest';
 import { FixedClock } from '@roster/core-domain';
-import { ConnectTicketStore, TICKET_TTL_MS, type ConnectTarget } from '../src/connect-tickets';
+import {
+  ConnectTicketStore,
+  MAX_TICKETS_PER_OWNER,
+  TICKET_TTL_MS,
+  type ConnectTarget,
+} from '../src/connect-tickets';
 
 const URL_A = 'https://provider.test/authorize?state=aaa';
 const URL_B = 'https://provider.test/authorize?state=bbb';
@@ -113,5 +118,22 @@ describe('ConnectTicketStore', () => {
 
   it('defaults to a short lifetime', () => {
     expect(TICKET_TTL_MS).toBe(5 * 60 * 1000);
+  });
+});
+
+describe('tickets per owner', () => {
+  it('keeps at most a set number per owner, dropping the oldest, and leaves others alone', () => {
+    const clock = new FixedClock(0);
+    const store = new ConnectTicketStore(clock);
+    const minted: string[] = [];
+    for (let i = 0; i < MAX_TICKETS_PER_OWNER + 3; i++) {
+      minted.push(store.mint(target(URL_A)));
+      clock.advance(1);
+    }
+    const others = store.mint({ ...target(URL_B), ownerId: 'owner-2' });
+    expect(store.size).toBe(MAX_TICKETS_PER_OWNER + 1);
+    expect(store.peek(minted[0]!)).toBeUndefined();
+    expect(store.peek(minted.at(-1)!)).toBeDefined();
+    expect(store.peek(others)).toBeDefined();
   });
 });

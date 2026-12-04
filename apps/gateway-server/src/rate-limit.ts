@@ -13,6 +13,8 @@
  *   perAccount      — one alias, so a runaway loop on one cannot starve others
  *   perAccountWrite — mutations only, held far tighter than reads
  *
+ * and, for Roster's own account tools, perOwnerAccountChange (see below).
+ *
  * Writes get their own bucket rather than a share of the read budget because
  * the two failure modes differ in cost: a hundred reads is a bad afternoon, a
  * hundred writes is someone else's inbox.
@@ -34,6 +36,13 @@ export interface RateLimitConfig {
   perOwner: RateLimitRule;
   perAccount: RateLimitRule;
   perAccountWrite: RateLimitRule;
+  /**
+   * Roster's own account tools that ask the person first (set mode, rename,
+   * disconnect), across all of a person's accounts. Tighter than a connector
+   * write: what these change is the protection itself, and a prompt asked
+   * again and again ends up approved out of habit.
+   */
+  perOwnerAccountChange: RateLimitRule;
 }
 
 /**
@@ -48,12 +57,13 @@ export const DEFAULT_RATE_LIMITS: RateLimitConfig = {
   perOwner: { capacity: 120, refillPerMinute: 120 },
   perAccount: { capacity: 60, refillPerMinute: 60 },
   perAccountWrite: { capacity: 10, refillPerMinute: 10 },
+  perOwnerAccountChange: { capacity: 5, refillPerMinute: 2 },
 };
 
 export interface RateLimitDecision {
   allowed: boolean;
   /** Which bucket refused. Named so the message can say something useful. */
-  scope?: 'owner' | 'account' | 'account-write';
+  scope?: 'owner' | 'account' | 'account-write' | 'account-change';
   retryAfterMs?: number;
 }
 
@@ -124,6 +134,26 @@ export class RateLimiter {
     owner.tokens -= 1;
     account.tokens -= 1;
     if (write) write.tokens -= 1;
+    return { allowed: true };
+  }
+
+  /**
+   * A call to one of Roster's own tools. Counted against the person's overall
+   * budget, like every call, and, when it asks the person first, against the
+   * tighter account-change budget too. Checked before any prompt is shown.
+   */
+  checkAccountTool(ownerId: string, asksFirst: boolean): RateLimitDecision {
+    this.maybeSweep();
+    const owner = this.bucketFor(`owner:${ownerId}`, this.config.perOwner);
+    if (owner.tokens < 1) return this.refuse('owner', owner, this.config.perOwner);
+    const change = asksFirst
+      ? this.bucketFor(`change:${ownerId}`, this.config.perOwnerAccountChange)
+      : null;
+    if (change && change.tokens < 1) {
+      return this.refuse('account-change', change, this.config.perOwnerAccountChange);
+    }
+    owner.tokens -= 1;
+    if (change) change.tokens -= 1;
     return { allowed: true };
   }
 
@@ -198,7 +228,9 @@ export class RateLimitedError extends Error {
         ? 'Too many writes to this account'
         : decision.scope === 'account'
           ? 'Too many calls to this account'
-          : 'Too many calls';
+          : decision.scope === 'account-change'
+            ? 'Too many account changes'
+            : 'Too many calls';
     super(`${what}. Roster is rate limiting to slow bulk access; retry in ~${seconds}s.`);
     this.name = 'RateLimitedError';
   }

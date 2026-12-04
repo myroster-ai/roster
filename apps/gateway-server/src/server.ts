@@ -25,6 +25,7 @@ import type { ServerIdentity } from './brand';
 import { redactSecrets } from '@roster/redaction';
 import { ElicitWriteConfirmer, type ApprovalLinks, type WriteConfirmer } from './write-gate';
 import { VERSION } from './version';
+import { RateLimitedError, type RateLimiter } from './rate-limit';
 
 export interface RosterContext {
   ownerId: string;
@@ -39,6 +40,8 @@ export interface RosterContext {
 export interface RosterServerDeps {
   router?: ConnectorRouter;
   accounts?: AccountService;
+  /** The limiter the router uses, so Roster's own tools share the budget. */
+  rateLimiter?: RateLimiter;
   connectFlow?: ConnectFlow;
   /** Provider-side token revocation on disconnect. Absent = local delete only. */
   revoker?: RevokeService;
@@ -82,6 +85,8 @@ interface ManagementTarget {
   provider: string;
   alias: string;
   accountEmail: string | null;
+  /** Which account the alias named when the person was asked. */
+  accountId: string;
 }
 
 interface ManagementTool {
@@ -148,7 +153,30 @@ async function ownAccount(
   const found = (await deps.accounts.listAccounts(ctx.ownerId)).find(
     (a) => a.provider === provider && a.alias === alias,
   );
-  return found ? { provider, alias, accountEmail: found.accountEmail } : null;
+  if (!found) return null;
+  const accountId = await deps.accounts.accountIdOf({ ownerId: ctx.ownerId, provider, alias });
+  return accountId ? { provider, alias, accountEmail: found.accountEmail, accountId } : null;
+}
+
+/**
+ * Why an approved action must not run, or undefined when it may.
+ *
+ * The prompt can wait four minutes and the approval page ten. Meanwhile the
+ * account can be renamed and its name given to another one, and disconnecting
+ * that other one by mistake cannot be undone. So the name is looked up again
+ * and must still point to the account the person was asked about.
+ */
+async function changedSinceApproval(
+  target: ManagementTarget | null,
+  ctx: RosterContext,
+  deps: RosterServerDeps,
+): Promise<string | undefined> {
+  if (!target || !deps.accounts) return undefined;
+  const { provider, alias } = target;
+  const now = await deps.accounts.accountIdOf({ ownerId: ctx.ownerId, provider, alias });
+  return now === target.accountId
+    ? undefined
+    : `"${alias}" (${provider}) is no longer the account this was approved for, so nothing was changed.`;
 }
 
 const MANAGEMENT_TOOLS: ManagementTool[] = [
@@ -512,20 +540,28 @@ async function confirmManagement(
     alias: target?.alias ?? String(args.account ?? ''),
     accountEmail: target?.accountEmail ?? null,
     tool: tool.name,
-    args,
+    // The account is the prompt's first line already; the rest are shown.
+    args: withoutAccount(args),
     impact: typeof tool.impact === 'function' ? tool.impact(args) : tool.impact,
     // Run from the approval page, if it comes to that. The same handler, with
     // the owner from this verified session.
-    perform: async () => ({
-      ok: true,
-      detail: JSON.stringify(await tool.handler(args, ctx, deps)),
-    }),
+    perform: async () => {
+      const changed = await changedSinceApproval(target, ctx, deps);
+      if (changed) return { ok: false, detail: changed };
+      return { ok: true, detail: JSON.stringify(await tool.handler(args, ctx, deps)) };
+    },
   });
 
   if (!decision.approved) {
     return errorResult(`Not performed. ${decision.reason ?? 'Not confirmed.'}`);
   }
-  return null;
+  const changed = await changedSinceApproval(target, ctx, deps);
+  return changed ? errorResult(`Not performed. ${changed}`) : null;
+}
+
+function withoutAccount(args: Record<string, unknown>): Record<string, unknown> {
+  const { account: _named, ...rest } = args;
+  return rest;
 }
 
 /** Ask through the client, and fall back to an approval page when one is set up. */
@@ -566,6 +602,10 @@ export function createRosterServer(
 
     const management = byName.get(req.params.name);
     if (management) {
+      // Before any prompt, as for connector tools: throttling after asking
+      // would turn the limit into a way to keep asking.
+      const limit = deps.rateLimiter?.checkAccountTool(ctx.ownerId, management.mutates);
+      if (limit && !limit.allowed) return errorResult(new RateLimitedError(limit).message);
       try {
         // The gate runs HERE, before the handler, not inside it. Inside would
         // put confirmation after `tokensForRevocation` and possibly after the

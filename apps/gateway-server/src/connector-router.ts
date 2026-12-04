@@ -23,7 +23,7 @@ import {
   type ConnectorToolSpec,
   type UpstreamCaller,
 } from '@roster/connector-sdk';
-import { AccountService, AccountUnavailableError } from '@roster/accounts';
+import { AccountService, AccountUnavailableError, type ResolvedAccount } from '@roster/accounts';
 import { redactSecrets } from '@roster/redaction';
 import type { ToolAnnotations as McpToolAnnotations } from '@modelcontextprotocol/sdk/types.js';
 import type { RosterContext } from './server';
@@ -187,17 +187,10 @@ export class ConnectorRouter {
                   alias,
                 });
                 token = fresh.accessToken;
-                // Checked again here: the account may have been made read-only
-                // while this change waited on its approval page. Worded for the
-                // person reading that page, not for the model.
-                if (fresh.writeMode === 'read-only') {
-                  return {
-                    ok: false,
-                    detail:
-                      `"${alias}" (${provider}) was made read-only in Roster after this ` +
-                      'change was requested, so it was not made.',
-                  };
-                }
+                // Up to ten minutes may have passed on the approval page.
+                // Worded for the person reading that page.
+                const changed = changedSinceApproval(account, fresh, provider, alias);
+                if (changed) return { ok: false, detail: changed };
                 const later = await this.upstream.call({
                   connectorId: resolved.def.id,
                   tool: resolved.upstreamTool,
@@ -222,6 +215,13 @@ export class ConnectorRouter {
               injectedToken,
             );
           }
+          // The prompt can wait four minutes. Read the account again: the
+          // write goes to the account the person approved it for, in the mode
+          // it is in now, with a token that has not expired meanwhile.
+          const now = await this.accounts.getAccessToken({ ownerId: ctx.ownerId, provider, alias });
+          injectedToken = now.accessToken;
+          const changed = changedSinceApproval(account, now, provider, alias);
+          if (changed) return this.fail(new WriteRefusedError(changed), injectedToken);
         }
       }
       const result = await this.upstream.call({
@@ -229,9 +229,9 @@ export class ConnectorRouter {
         tool: resolved.upstreamTool,
         args: resolved.upstreamArgs,
         upstream: resolved.def.upstream,
-        accessToken: account.accessToken,
+        accessToken: injectedToken,
       });
-      return this.ok(result.content, result.isError, account.accessToken);
+      return this.ok(result.content, result.isError, injectedToken);
     } catch (err) {
       return this.fail(err, injectedToken);
     }
@@ -388,6 +388,35 @@ export function readOnlyReason(provider: string, alias: string): string {
     'Reading still works. Ask the user whether they meant a different account. ' +
     'Only the user can turn writes back on for this one.'
   );
+}
+
+/**
+ * Why a change approved for one account must not go ahead now, if it must not.
+ *
+ * Between the prompt (or the approval page) and the write, the person may
+ * have made the account read-only, or renamed it and given its name to
+ * another account. The write is bound to the account they saw, by its id, not
+ * to whatever answers to its name later.
+ */
+function changedSinceApproval(
+  approved: ResolvedAccount,
+  now: ResolvedAccount,
+  provider: string,
+  alias: string,
+): string | undefined {
+  if (now.accountId !== approved.accountId) {
+    return (
+      `"${alias}" (${provider}) is no longer the account this change was approved for, ` +
+      'so it was not made.'
+    );
+  }
+  if (now.writeMode === 'read-only') {
+    return (
+      `"${alias}" (${provider}) was made read-only in Roster after this change was ` +
+      'requested, so it was not made.'
+    );
+  }
+  return undefined;
 }
 
 /**

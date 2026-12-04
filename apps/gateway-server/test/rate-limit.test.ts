@@ -9,7 +9,12 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_RATE_LIMITS, RateLimiter, type RateLimitConfig } from '../src/rate-limit';
+import {
+  DEFAULT_RATE_LIMITS,
+  RateLimitedError,
+  RateLimiter,
+  type RateLimitConfig,
+} from '../src/rate-limit';
 import { ConnectorRouter } from '../src/connector-router';
 import { AUTO_APPROVE, callText, makeHarness } from './harness';
 import type { ForwardRequest, ForwardResult, UpstreamCaller } from '@roster/connector-sdk';
@@ -25,6 +30,7 @@ const CONFIG: RateLimitConfig = {
   perOwner: { capacity: 10, refillPerMinute: 60 },
   perAccount: { capacity: 4, refillPerMinute: 60 },
   perAccountWrite: { capacity: 2, refillPerMinute: 60 },
+  perOwnerAccountChange: { capacity: 5, refillPerMinute: 2 },
 };
 
 function limiter(now: () => number = () => 0): RateLimiter {
@@ -135,6 +141,7 @@ describe('RateLimiter', () => {
       perOwner: { capacity: 1000, refillPerMinute: 1000 },
       perAccount: { capacity: 4, refillPerMinute: 60 },
       perAccountWrite: { capacity: 2, refillPerMinute: 60 },
+      perOwnerAccountChange: { capacity: 5, refillPerMinute: 2 },
     };
     const rl = new RateLimiter(roomy, () => clock);
     for (let i = 0; i < 50; i++) rl.check({ ...KEY, alias: `a${i}` }, false);
@@ -160,6 +167,7 @@ describe('RateLimiter', () => {
       perOwner: { capacity: 100_000, refillPerMinute: 100_000 },
       perAccount: { capacity: 1000, refillPerMinute: 1 },
       perAccountWrite: { capacity: 1000, refillPerMinute: 1 },
+      perOwnerAccountChange: { capacity: 5, refillPerMinute: 2 },
     };
     const rl = new RateLimiter(slow, () => clock);
 
@@ -181,6 +189,7 @@ describe('RateLimiter', () => {
       perOwner: { capacity: 5, refillPerMinute: 5 },
       perAccount: { capacity: 100, refillPerMinute: 100 },
       perAccountWrite: { capacity: 100, refillPerMinute: 100 },
+      perOwnerAccountChange: { capacity: 5, refillPerMinute: 2 },
     };
     const rl = new RateLimiter(tight, () => 0); // frozen clock: no sweep
     for (let i = 0; i < 5; i++) rl.check({ ...KEY, alias: 'a' }, false);
@@ -293,5 +302,47 @@ describe('router under a rate limit', () => {
     expect(third.isError).toBe(true);
     expect(prompts).toBe(promptsBefore); // refused without asking anyone
     expect(upstream.calls).toHaveLength(2);
+  });
+});
+
+describe("Roster's own account tools", () => {
+  it('share the owner budget, and the ones that ask are held tighter', () => {
+    let t = 0;
+    const limiter = new RateLimiter(
+      {
+        perOwner: { capacity: 100, refillPerMinute: 100 },
+        perAccount: { capacity: 100, refillPerMinute: 100 },
+        perAccountWrite: { capacity: 100, refillPerMinute: 100 },
+        perOwnerAccountChange: { capacity: 3, refillPerMinute: 1 },
+      },
+      () => t,
+    );
+    for (let i = 0; i < 3; i++) expect(limiter.checkAccountTool('alice', true).allowed).toBe(true);
+    const refused = limiter.checkAccountTool('alice', true);
+    expect(refused).toMatchObject({ allowed: false, scope: 'account-change' });
+    expect(new RateLimitedError(refused).message).toMatch(/Too many account changes/);
+    // Listing accounts, which asks nothing, is not held by that budget.
+    expect(limiter.checkAccountTool('alice', false).allowed).toBe(true);
+    // Another person has their own.
+    expect(limiter.checkAccountTool('bob', true).allowed).toBe(true);
+    t += 60_000;
+    expect(limiter.checkAccountTool('alice', true).allowed).toBe(true);
+  });
+
+  it('draw on the same owner budget as connector calls', () => {
+    const limiter = new RateLimiter({
+      perOwner: { capacity: 2, refillPerMinute: 1 },
+      perAccount: { capacity: 100, refillPerMinute: 100 },
+      perAccountWrite: { capacity: 100, refillPerMinute: 100 },
+      perOwnerAccountChange: { capacity: 100, refillPerMinute: 100 },
+    });
+    expect(limiter.check({ ownerId: 'alice', provider: 'linear', alias: 'w' }, false).allowed).toBe(
+      true,
+    );
+    expect(limiter.checkAccountTool('alice', false).allowed).toBe(true);
+    expect(limiter.checkAccountTool('alice', false)).toMatchObject({
+      allowed: false,
+      scope: 'owner',
+    });
   });
 });

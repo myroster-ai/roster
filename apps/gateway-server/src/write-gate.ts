@@ -117,9 +117,30 @@ function trustHint(provider: string, alias: string): string {
 const MAX_ARGUMENT_CHARS = 120;
 /** Of a cut argument, how much of its end is kept. */
 const KEPT_END_CHARS = 40;
+/** Longest tool name shown. `roster_call` passes on whatever name the model gave. */
+const MAX_TOOL_CHARS = 80;
+/** Of a cut tool name, how much of its end is kept: all of "(through roster_call)". */
+const KEPT_TOOL_END_CHARS = 30;
 
 /**
- * Put text on one line: line breaks and control characters become a space.
+ * Remove the characters that change how text reads without being seen.
+ *
+ * Format characters (`\p{Cf}`: bidirectional overrides such as U+202E,
+ * zero-width spaces and joiners) and the rest of Unicode's default-ignorable
+ * set (Hangul fillers, variation selectors, the combining grapheme joiner). An
+ * override can make `gro.elpmaxe@` display as `@example.org`, and a run of
+ * Hangul fillers is a wide blank that does not collapse like spaces do, so it
+ * can push the rest of a line out of view.
+ *
+ * Used for everything a person approves: the prompt and the approval page.
+ */
+export function withoutInvisible(text: string): string {
+  return text.replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}]+/gu, '');
+}
+
+/**
+ * Put text on one line: line breaks and control characters become a space, and
+ * invisible characters go.
  *
  * Everything shown in the prompt passes through here. An argument value is
  * whatever the model sent, and so are an argument's name and the tool name
@@ -127,19 +148,37 @@ const KEPT_END_CHARS = 40;
  * to the prompt or push the real ones out of view.
  */
 function oneLine(text: string): string {
-  return text.replace(/[\s\u0000-\u001f\u007f-\u009f]+/g, ' ').trim();
+  return withoutInvisible(text)
+    .replace(/[\s\p{Cc}]+/gu, ' ')
+    .trim();
+}
+
+/**
+ * Cut text longer than `max` in the middle, and say how much is not shown.
+ *
+ * The middle, because the end of a path names the thing acted on
+ * (`…/workers/scripts/prod`) and a body's closing part is as telling as its
+ * opening. The count is there so a cut is never mistaken for the whole: what
+ * is approved is the call as sent, not the part on screen.
+ */
+function cut(text: string, max: number, keepEnd: number): string {
+  // Counted in characters, not UTF-16 units, so a cut never splits an emoji
+  // or another character outside the Basic Multilingual Plane in two.
+  const chars = Array.from(text);
+  if (chars.length <= max) return text;
+  const hidden = (n: number) => `…[${n} not shown]…`;
+  // The marker's own length depends on the count; size the head for the
+  // longest it can be.
+  const head = max - keepEnd - hidden(chars.length).length;
+  const shown = (from: number, to?: number) => chars.slice(from, to).join('');
+  return `${shown(0, head)}${hidden(chars.length - head - keepEnd)}${shown(-keepEnd)}`;
 }
 
 function showArgument(name: string, value: unknown): string {
   const text = oneLine(
     `${name}: ${typeof value === 'string' ? value : (JSON.stringify(value) ?? String(value))}`,
   );
-  if (text.length <= MAX_ARGUMENT_CHARS) return text;
-  // Cut in the middle: the end of a path names the thing acted on
-  // (`…/workers/scripts/prod`), and a body's closing part is as telling as its
-  // opening.
-  const head = MAX_ARGUMENT_CHARS - KEPT_END_CHARS - 1;
-  return `${text.slice(0, head)}…${text.slice(-KEPT_END_CHARS)}`;
+  return cut(text, MAX_ARGUMENT_CHARS, KEPT_END_CHARS);
 }
 
 /**
@@ -152,12 +191,15 @@ function showArgument(name: string, value: unknown): string {
  * still says that something follows.
  */
 export function summariseWrite(req: WriteRequest): string {
+  // Every argument the call will send is shown. Roster's own `account` never
+  // reaches here (the caller leaves it out, and the first line names it); an
+  // `account` inside `roster_call`'s arguments goes to the provider, so it
+  // is shown like any other.
   const shown = Object.entries(req.args)
-    .filter(([k]) => k !== 'account')
     .map(([k, v]) => showArgument(k, v))
     .sort((a, b) => a.length - b.length);
   return [
-    `Tool: ${oneLine(req.tool)}`,
+    `Tool: ${cut(oneLine(req.tool), MAX_TOOL_CHARS, KEPT_TOOL_END_CHARS)}`,
     ...(shown.length ? [`Arguments (${shown.length}): ${shown.join(' · ')}`] : []),
   ].join('\n');
 }
