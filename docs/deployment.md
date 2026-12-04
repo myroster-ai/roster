@@ -293,7 +293,7 @@ the new gateway starts. If it fails, the gateway does not start, and
   version can contain breaking changes; they are listed with what to do.
 - **Back up before you upgrade.**
 - **To upgrade only when you choose,** pin a version in `.env`:
-  `ROSTER_IMAGE=ghcr.io/myroster-ai/roster:0.7.0`. Otherwise `pull` fetches the
+  `ROSTER_IMAGE=ghcr.io/myroster-ai/roster:0.7.1`. Otherwise `pull` fetches the
   latest release.
 - **Open sessions end.** Clients have to reconnect after the restart; connected
   accounts are not affected.
@@ -436,8 +436,8 @@ from a given tag, with [cosign](https://docs.sigstore.dev/cosign/system_config/i
 3 or later (2.x does not find the signature, which is stored in cosign 3's format):
 
 ```sh
-cosign verify ghcr.io/myroster-ai/roster:0.7.0 \
-  --certificate-identity https://github.com/myroster-ai/roster/.github/workflows/release.yml@refs/tags/v0.7.0 \
+cosign verify ghcr.io/myroster-ai/roster:0.7.1 \
+  --certificate-identity https://github.com/myroster-ai/roster/.github/workflows/release.yml@refs/tags/v0.7.1 \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 
