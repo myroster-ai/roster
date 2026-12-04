@@ -200,7 +200,12 @@ describe('write gate', () => {
     // Without `id` an upsert creates, under a prompt that said update.
     const { router, calls } = await harness();
     const { confirmer, seen } = recordingConfirmer({ approved: true });
-    for (const args of [{ title: 'x' }, { id: '', title: 'x' }, { id: null, title: 'x' }]) {
+    for (const args of [
+      { title: 'x' },
+      { id: '', title: 'x' },
+      { id: '   ', title: 'x' },
+      { id: null, title: 'x' },
+    ]) {
       const res = await router.call(
         'fake_update',
         { account: 'business', ...args },

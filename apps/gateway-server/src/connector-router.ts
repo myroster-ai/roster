@@ -409,21 +409,24 @@ function refuseUndeclared(spec: ConnectorToolSpec, args: Record<string, unknown>
  * Nothing else checks the schema's `required` list, and for an upsert a missing
  * key changes what the call does: `linear_update_issue` without `id` would
  * reach Linear's `save_issue` as a CREATE, under a prompt that said update.
- * Missing means absent, null or an empty string. Checked with the undeclared
+ * Missing means absent, null, or a string with nothing but spaces in it: a
+ * provider may trim `"  "` to nothing and treat it as absent. Checked with the undeclared
  * arguments, before the account is looked up and before anyone is asked.
  */
 function refuseMissing(spec: ConnectorToolSpec, args: Record<string, unknown>): void {
   const required = (spec.inputSchema as { required?: unknown }).required;
   if (!Array.isArray(required)) return;
   const missing = required.filter(
-    (key): key is string =>
-      typeof key === 'string' &&
-      (args[key] === undefined || args[key] === null || args[key] === ''),
+    (key): key is string => typeof key === 'string' && isAbsent(args[key]),
   );
   if (missing.length === 0) return;
   throw new Error(
     `${spec.name} needs ${missing.map((key) => `"${key}"`).join(', ')}. Nothing was changed.`,
   );
+}
+
+function isAbsent(value: unknown): boolean {
+  return value === undefined || value === null || (typeof value === 'string' && !value.trim());
 }
 
 function requireString(args: Record<string, unknown>, key: string): string {

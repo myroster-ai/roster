@@ -331,8 +331,8 @@ export const linearConnector = defineConnector({
       name: 'linear_create_document',
       upstreamName: 'save_document',
       description:
-        'Create a document in a project, issue, team or initiative, or as a page under ' +
-        'another document (parentDocument). At most one place.',
+        'Create a document. Give exactly one place for it: a project, issue, team or ' +
+        'initiative, or parentDocument to make it a page under another document.',
       mutates: true,
       destructive: false,
       inputSchema: {
