@@ -14,8 +14,12 @@
  * pure-HTTP-proxy pattern. Re-check with `scripts/verify-linear-upstream.mjs`.
  *
  * Note Linear's write tools are UPSERTS (`save_*`, not `create_*`): omitting
- * `id` creates, supplying it updates. We expose the create path only, so `id`
- * is deliberately absent from these schemas.
+ * `id` creates, supplying it updates. Roster splits each into two tools so the
+ * approval prompt says which one it is: a create tool does not declare `id`
+ * (the gateway refuses an undeclared argument on a write), and an update tool
+ * requires it (the gateway refuses a write missing a required argument). So a
+ * create can never change an existing issue or document, and an update can
+ * never create one.
  *
  * Token longevity: ROTATING, 24-hour access tokens. See the field below — this
  * was modelled as `non_expiring` on a guess, and the guess cost every connected
@@ -25,6 +29,21 @@
 import { defineConnector } from '@roster/connector-sdk';
 
 const teamProp = { team: { type: 'string', description: 'Team key or id.' } };
+const ids = (description: string) => ({ type: 'array', items: { type: 'string' }, description });
+const nullable = (type: string, description: string) => ({ type: [type, 'null'], description });
+/**
+ * Linear's partial edit of a description or document: an ordered list of
+ * operations applied together, each anchored on text that must occur once.
+ */
+const patch = {
+  type: 'array',
+  description:
+    'Edits instead of the whole text, applied in order: {"op": "replace", "old_string", ' +
+    '"new_string"}, {"op": "insert_after", "anchor", "text"}, {"op": "insert_before", ' +
+    '"anchor", "text"}, {"op": "append", "text"} or {"op": "prepend", "text"}. Each ' +
+    'anchor must match exactly once.',
+  items: { type: 'object' },
+};
 
 export const linearConnector = defineConnector({
   id: 'linear',
@@ -175,6 +194,52 @@ export const linearConnector = defineConnector({
       inputSchema: { type: 'object', properties: { ...teamProp } },
     },
     {
+      name: 'linear_list_issue_statuses',
+      upstreamName: 'list_issue_statuses',
+      description: 'List the workflow states of a team (e.g. "In Review"), to move an issue.',
+      inputSchema: { type: 'object', properties: { ...teamProp }, required: ['team'] },
+    },
+    {
+      name: 'linear_list_documents',
+      upstreamName: 'list_documents',
+      description: 'List or search documents, optionally under a project or team.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          query: { type: 'string', description: 'Words in the title or content.' },
+          projectId: { type: 'string', description: 'Project id, identifier or slug.' },
+          teamId: { type: 'string', description: 'Team id.' },
+          limit: { type: 'number', description: 'Max documents to return.' },
+          cursor: { type: 'string', description: 'From the previous page, when hasNextPage.' },
+        },
+      },
+    },
+    {
+      name: 'linear_get_document',
+      upstreamName: 'get_document',
+      description: 'Read a document by id or slug, as Markdown.',
+      inputSchema: {
+        type: 'object',
+        properties: { id: { type: 'string', description: 'Document id or slug.' } },
+        required: ['id'],
+      },
+    },
+    {
+      name: 'linear_get_status_updates',
+      upstreamName: 'get_status_updates',
+      description: 'Read project updates (type "project"), newest first, or one by id.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          type: { type: 'string', enum: ['project', 'initiative'] },
+          project: { type: 'string', description: 'Project name, id, identifier or slug.' },
+          id: { type: 'string', description: 'One update.' },
+          limit: { type: 'number', description: 'Max updates to return.' },
+        },
+        required: ['type'],
+      },
+    },
+    {
       name: 'linear_create_issue',
       upstreamName: 'save_issue',
       description: 'Create an issue in a team.',
@@ -204,6 +269,104 @@ export const linearConnector = defineConnector({
           body: { type: 'string', description: 'Markdown comment body.' },
         },
         required: ['issueId', 'body'],
+      },
+    },
+    {
+      name: 'linear_update_issue',
+      upstreamName: 'save_issue',
+      description:
+        'Change an existing issue: status (state), assignee, priority, title, description, ' +
+        'labels, project, dates, or its links to other issues ("blocked by", "blocks", ' +
+        '"related"). Pass only what changes; null clears a field.',
+      mutates: true,
+      // Replaces the description, clears fields, and removes labels and links.
+      destructive: true,
+      inputSchema: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', description: 'Issue identifier (e.g. "ENG-123") or id.' },
+          state: { type: 'string', description: 'Status name (e.g. "In Review"), type or id.' },
+          assignee: nullable('string', 'Name, email, id or "me"; null to unassign.'),
+          priority: { type: 'number', description: '0=None,1=Urgent,2=High,3=Medium,4=Low.' },
+          title: { type: 'string' },
+          description: { type: 'string', description: 'The whole new description, Markdown.' },
+          patch,
+          addLabels: ids('Label names or ids to add.'),
+          removeLabels: ids('Label names or ids to remove.'),
+          blockedBy: ids('Issues that block this one. Adds; existing links stay.'),
+          blocks: ids('Issues this one blocks. Adds; existing links stay.'),
+          relatedTo: ids('Related issues. Adds; existing links stay.'),
+          removeBlockedBy: ids('Issues to remove as blockers of this one.'),
+          removeBlocks: ids('Issues this one should stop blocking.'),
+          removeRelatedTo: ids('Related issues to unlink.'),
+          project: nullable('string', 'Project name, id or identifier; null to remove.'),
+          cycle: nullable('string', 'Cycle name, number or id; null to remove.'),
+          parentId: nullable('string', 'Parent issue; null to remove.'),
+          dueDate: nullable('string', 'ISO date; null to remove.'),
+          estimate: nullable('number', 'Estimate; null to clear.'),
+        },
+        required: ['id'],
+      },
+    },
+    {
+      name: 'linear_create_status_update',
+      upstreamName: 'save_status_update',
+      description:
+        'Post a status update on a project (type "project") or initiative, with its health.',
+      mutates: true,
+      destructive: false,
+      inputSchema: {
+        type: 'object',
+        properties: {
+          type: { type: 'string', enum: ['project', 'initiative'] },
+          project: { type: 'string', description: 'Project name, id, identifier or slug.' },
+          initiative: { type: 'string', description: 'Initiative, for type "initiative".' },
+          body: { type: 'string', description: 'The update, in Markdown.' },
+          health: { type: 'string', enum: ['onTrack', 'atRisk', 'offTrack'] },
+        },
+        required: ['type', 'body'],
+      },
+    },
+    {
+      name: 'linear_create_document',
+      upstreamName: 'save_document',
+      description:
+        'Create a document. Give exactly one place for it: a project, issue, team or ' +
+        'initiative, or parentDocument to make it a page under another document.',
+      mutates: true,
+      destructive: false,
+      inputSchema: {
+        type: 'object',
+        properties: {
+          title: { type: 'string' },
+          content: { type: 'string', description: 'Markdown.' },
+          project: { type: 'string', description: 'Project name, id, identifier or slug.' },
+          issue: { type: 'string', description: 'Issue identifier.' },
+          team: { type: 'string', description: 'Team name or id.' },
+          initiative: { type: 'string', description: 'Initiative name, id or slug.' },
+          parentDocument: { type: 'string', description: 'Document to put this page under.' },
+        },
+        required: ['title'],
+      },
+    },
+    {
+      name: 'linear_update_document',
+      upstreamName: 'save_document',
+      description:
+        'Change a document: its title, the whole content, or parts of it with patch. Does ' +
+        'not move it.',
+      mutates: true,
+      // Replaces content.
+      destructive: true,
+      inputSchema: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', description: 'Document id or slug.' },
+          title: { type: 'string' },
+          content: { type: 'string', description: 'The whole new content, Markdown.' },
+          patch,
+        },
+        required: ['id'],
       },
     },
   ],
