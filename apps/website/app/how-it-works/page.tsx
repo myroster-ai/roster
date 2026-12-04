@@ -191,9 +191,9 @@ export default function HowItWorks() {
                 every write is refused.
               </Question>
               <Question q="Which apps can I connect?">
-                Linear, Cloudflare, Craft, Notion and Gmail today. Only Gmail needs setup: an OAuth
-                client you create in Google Cloud, which takes a few minutes. Atlassian is planned
-                and not built. <A href={links.connectors}>What each one can do</A>.
+                Linear, Cloudflare, Craft, Notion, ClickUp and Gmail today. Only Gmail needs setup:
+                an OAuth client you create in Google Cloud, which takes a few minutes. Atlassian is
+                planned and not built. <A href={links.connectors}>What each one can do</A>.
               </Question>
               <Question q="Can several people share one install?">
                 Yes. Each person gets their own token, and their accounts are kept apart by the
