@@ -12,7 +12,24 @@ export class AccountNotFoundError extends Error {
   }
 }
 
-/** The account exists but cannot be used right now (needs_reauth/revoked/etc.). */
+/** Why an account cannot be used, as the person would put it. */
+const UNAVAILABLE_BECAUSE: Record<string, string> = {
+  needs_reauth: 'the provider no longer accepts its sign-in',
+  revoked: 'its access was withdrawn at the provider',
+  reauth_required_system: 'Roster can no longer read its stored sign-in',
+  no_token: 'it has no stored sign-in',
+  token_expired: 'its sign-in expired and this Roster does not renew it',
+};
+
+/**
+ * The account exists but cannot be used right now (needs_reauth/revoked/etc.).
+ *
+ * The message is read by the assistant, mid-task, so it says what to do: the
+ * only way back for these is to connect the account again under the same name,
+ * which gives the person a link. `refresh_failed` (a renewal that did not go
+ * through, while the account is still marked usable) may pass on its own, so
+ * that one says to try again first.
+ */
 export class AccountUnavailableError extends Error {
   readonly code = 'account_unavailable';
   constructor(
@@ -20,7 +37,17 @@ export class AccountUnavailableError extends Error {
     alias: string,
     readonly status: string,
   ) {
-    super(`Account "${alias}" (${provider}) is unavailable: ${status}`);
+    const reconnect =
+      `call roster_connect_account with provider "${provider}" and alias "${alias}", and ` +
+      `give the user the link it returns. Once they approve, "${alias}" works again under ` +
+      `the same name; it must be the same ${provider} account as before.`;
+    super(
+      status === 'refresh_failed'
+        ? `Account "${alias}" (${provider}) could not be renewed just now. Try again in a ` +
+            `minute. If it keeps failing, ${reconnect}`
+        : `Account "${alias}" (${provider}) needs reconnecting: ` +
+            `${UNAVAILABLE_BECAUSE[status] ?? status}. To fix it, ${reconnect}`,
+    );
     this.name = 'AccountUnavailableError';
   }
 }

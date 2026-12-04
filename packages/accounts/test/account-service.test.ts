@@ -271,3 +271,38 @@ describe('AccountService', () => {
     expect(serialized).not.toMatch(/enc|token/i);
   });
 });
+
+describe('the message an unusable account gives the assistant', () => {
+  // Read mid-task by the model, which can fix it only if the message says how.
+  it('tells it to reconnect under the same name, for every status that needs it', () => {
+    for (const status of [
+      'needs_reauth',
+      'revoked',
+      'reauth_required_system',
+      'no_token',
+      'token_expired',
+    ]) {
+      const message = new AccountUnavailableError('linear', 'work', status).message;
+      expect(message, status).toMatch(/^Account "work" \(linear\) needs reconnecting: /);
+      expect(message, status).toContain(
+        'call roster_connect_account with provider "linear" and alias "work"',
+      );
+      expect(message, status).toContain('the same linear account as before');
+      // Said in words, not as the internal status name.
+      expect(message, status).not.toContain(status);
+    }
+  });
+
+  it('says to try again first when a renewal did not go through', () => {
+    const message = new AccountUnavailableError('gmail', 'personal', 'refresh_failed').message;
+    expect(message).toMatch(/^Account "personal" \(gmail\) could not be renewed just now\./);
+    expect(message).toContain(
+      'Try again in a minute. If it keeps failing, call roster_connect_account',
+    );
+  });
+
+  it('keeps the code and status that callers branch on', () => {
+    const err = new AccountUnavailableError('linear', 'work', 'needs_reauth');
+    expect(err).toMatchObject({ code: 'account_unavailable', status: 'needs_reauth' });
+  });
+});

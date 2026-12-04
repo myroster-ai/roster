@@ -9,6 +9,13 @@ always listed under "Changed" or "Removed" with what to do about them.
 
 ## [Unreleased]
 
+### Changed
+
+- An account that needs connecting again now says so in words, and tells the
+  assistant how: call `roster_connect_account` with the same provider and name,
+  and give the user the link. Before, it said only `is unavailable:
+needs_reauth`. A renewal that did not go through says to try again first.
+
 ## [0.5.0] - 2026-12-04
 
 ### Added
