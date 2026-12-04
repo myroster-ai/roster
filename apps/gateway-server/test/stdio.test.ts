@@ -26,7 +26,7 @@ import { STDIO_INTROSPECTION_ONLY, createIntrospectionServer } from '../src/stdi
  * 6 management + Linear 26 + Cloudflare 4 + Craft 2 + Notion 9 + ClickUp 13 + Gmail 6 +
  * roster_call.
  */
-const FULL_CATALOG_SIZE = 67;
+const FULL_CATALOG_SIZE = 81;
 
 async function listedBy(server: Server) {
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();

@@ -45,6 +45,24 @@ const patch = {
   items: { type: 'object' },
 };
 
+/** Links to add as {url, title}; Linear refuses a link without both. */
+const links = (description: string) => ({
+  type: 'array',
+  description,
+  items: {
+    type: 'object',
+    properties: {
+      url: { type: 'string', description: 'https address.' },
+      title: { type: 'string', description: 'What the link is.' },
+    },
+    required: ['url', 'title'],
+  },
+});
+const pageProps = {
+  limit: { type: 'number', description: 'Max results per page.' },
+  cursor: { type: 'string', description: 'From the previous page, when hasNextPage.' },
+};
+
 export const linearConnector = defineConnector({
   id: 'linear',
   displayName: 'Linear',
@@ -160,14 +178,27 @@ export const linearConnector = defineConnector({
     {
       name: 'linear_list_issues',
       upstreamName: 'list_issues',
-      description: 'List issues, optionally filtered by team, assignee, or state.',
+      description:
+        'List or search issues by team, project, cycle, label, status, assignee, creator, ' +
+        'parent or words. Ask for the "projectMilestone" field to see each issue\'s milestone.',
       inputSchema: {
         type: 'object',
         properties: {
           ...teamProp,
-          assignee: { type: 'string', description: 'Assignee name, email, or "me".' },
-          state: { type: 'string', description: 'Workflow state name (e.g. "Backlog").' },
-          limit: { type: 'number', description: 'Max issues to return.' },
+          query: { type: 'string', description: 'Words in the title or description.' },
+          project: { type: 'string', description: 'Project name, id, identifier or slug.' },
+          cycle: { type: 'string', description: 'Cycle name, number or id.' },
+          label: { type: 'string', description: 'Label name or id.' },
+          state: { type: 'string', description: 'Status name (e.g. "Backlog"), type or id.' },
+          assignee: nullable('string', 'Name, email, id or "me"; null for unassigned.'),
+          creator: { type: 'string', description: 'Name, email, id or "me".' },
+          parentId: { type: 'string', description: 'Parent issue, to list its sub-issues.' },
+          priority: { type: 'number', description: '0=None,1=Urgent,2=High,3=Medium,4=Low.' },
+          updatedAt: { type: 'string', description: 'Updated after: ISO date or "-P7D".' },
+          includeArchived: { type: 'boolean' },
+          fields: ids('Fields to return, e.g. "title", "status", "projectMilestone".'),
+          orderBy: { type: 'string', enum: ['createdAt', 'updatedAt'] },
+          ...pageProps,
         },
       },
     },
@@ -190,8 +221,21 @@ export const linearConnector = defineConnector({
     {
       name: 'linear_list_projects',
       upstreamName: 'list_projects',
-      description: 'List projects, optionally scoped to a team.',
-      inputSchema: { type: 'object', properties: { ...teamProp } },
+      description: 'List or search projects, by team, initiative, status, label or member.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          ...teamProp,
+          query: { type: 'string', description: 'Words in the project name.' },
+          initiative: { type: 'string', description: 'Initiative name, id or identifier.' },
+          state: { type: 'string', description: 'Project status name, type or id.' },
+          label: { type: 'string', description: 'Project label name or id.' },
+          member: { type: 'string', description: 'Name, email, id or "me".' },
+          includeMilestones: { type: 'boolean' },
+          includeArchived: { type: 'boolean' },
+          ...pageProps,
+        },
+      },
     },
     {
       name: 'linear_list_issue_statuses',
@@ -336,6 +380,86 @@ export const linearConnector = defineConnector({
       },
     },
     {
+      name: 'linear_list_initiatives',
+      upstreamName: 'list_initiatives',
+      description: 'List or search initiatives, optionally with their projects.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          query: { type: 'string', description: 'Words in the initiative name.' },
+          status: { type: 'string', description: 'e.g. "Active".' },
+          owner: { type: 'string', description: 'Name, email, id or "me".' },
+          includeProjects: { type: 'boolean' },
+          includeArchived: { type: 'boolean' },
+          ...pageProps,
+        },
+      },
+    },
+    {
+      name: 'linear_get_initiative',
+      upstreamName: 'get_initiative',
+      description: 'Read one initiative, optionally with its projects and sub-initiatives.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          query: { type: 'string', description: 'Initiative name, id, identifier or slug.' },
+          includeProjects: { type: 'boolean' },
+          includeSubInitiatives: { type: 'boolean' },
+        },
+        required: ['query'],
+      },
+    },
+    {
+      name: 'linear_list_project_labels',
+      upstreamName: 'list_project_labels',
+      description: 'List project labels, in the workspace or one team.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          ...teamProp,
+          name: { type: 'string', description: 'Filter by name.' },
+          ...pageProps,
+        },
+      },
+    },
+    {
+      name: 'linear_list_templates',
+      upstreamName: 'list_templates',
+      description: 'List issue, project and document templates, for a team or the workspace.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          ...teamProp,
+          type: { type: 'string', enum: ['issue', 'project', 'document'] },
+        },
+      },
+    },
+    {
+      name: 'linear_get_template',
+      upstreamName: 'get_template',
+      description: 'Read a template: what it fills in, and its sub-issues.',
+      inputSchema: {
+        type: 'object',
+        properties: { id: { type: 'string', description: 'Template name or id.' } },
+        required: ['id'],
+      },
+    },
+    {
+      name: 'linear_get_attachment',
+      upstreamName: 'get_attachment',
+      description:
+        "Read a file or link attached to an issue (an id from the issue's attachments). " +
+        'format "url" gives the title and a download address instead of the content.',
+      inputSchema: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', description: "Attachment id from get_issue's attachments." },
+          format: { type: 'string', enum: ['content', 'url'] },
+        },
+        required: ['id'],
+      },
+    },
+    {
       name: 'linear_create_issue',
       upstreamName: 'save_issue',
       description:
@@ -361,6 +485,9 @@ export const linearConnector = defineConnector({
           estimate: { type: 'number', description: 'Estimate.' },
           blockedBy: ids('Issues that block this one.'),
           blocks: ids('Issues this one blocks.'),
+          relatedTo: ids('Related issues.'),
+          links: links('Links to attach, such as a Figma frame or a pull request.'),
+          template: { type: 'string', description: 'Issue template name or id to start from.' },
         },
         required: ['team', 'title'],
       },
@@ -368,16 +495,54 @@ export const linearConnector = defineConnector({
     {
       name: 'linear_create_comment',
       upstreamName: 'save_comment',
-      description: 'Add a comment to an issue.',
+      description:
+        'Comment on an issue, project, initiative, document, milestone or project update ' +
+        '(give exactly one), or reply in a thread with parentId.',
       mutates: true,
       destructive: false,
       inputSchema: {
         type: 'object',
         properties: {
-          issueId: { type: 'string', description: 'Issue identifier or id.' },
           body: { type: 'string', description: 'Markdown comment body.' },
+          issueId: { type: 'string', description: 'Issue identifier or id.' },
+          projectId: { type: 'string', description: 'Project name, id or identifier.' },
+          initiativeId: { type: 'string', description: 'Initiative name, id or identifier.' },
+          documentId: { type: 'string', description: 'Document id or slug.' },
+          milestoneId: { type: 'string', description: 'Milestone id (from list_milestones).' },
+          statusUpdateId: { type: 'string', description: 'Project or initiative update id.' },
+          parentId: { type: 'string', description: 'Comment to reply to.' },
         },
-        required: ['issueId', 'body'],
+        required: ['body'],
+      },
+    },
+    {
+      name: 'linear_update_comment',
+      upstreamName: 'save_comment',
+      description: 'Rewrite a comment.',
+      mutates: true,
+      // Replaces the body.
+      destructive: true,
+      inputSchema: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', description: 'Comment id (from list_comments).' },
+          body: { type: 'string', description: 'The whole new body, Markdown.' },
+        },
+        required: ['id', 'body'],
+      },
+    },
+    {
+      name: 'linear_delete_comment',
+      upstreamName: 'delete_comment',
+      description:
+        'Delete a comment. The first comment of a thread on a description cannot be ' +
+        'deleted; delete its replies instead.',
+      mutates: true,
+      destructive: true,
+      inputSchema: {
+        type: 'object',
+        properties: { id: { type: 'string', description: 'Comment id (from list_comments).' } },
+        required: ['id'],
       },
     },
     {
@@ -385,8 +550,10 @@ export const linearConnector = defineConnector({
       upstreamName: 'save_issue',
       description:
         'Change an existing issue: status (state), assignee, priority, title, description, ' +
-        'labels, project, dates, or its links to other issues ("blocked by", "blocks", ' +
-        '"related"). Pass only what changes; null clears a field.',
+        'labels, project, milestone (moves it into a milestone of its project), cycle, ' +
+        'parent, dates, estimate, its links to other issues ("blocked by", "blocks", ' +
+        '"related", "duplicate of") or attached links. Pass only what changes; null clears a ' +
+        'field.',
       mutates: true,
       // Replaces the description, clears fields, and removes labels and links.
       destructive: true,
@@ -410,7 +577,12 @@ export const linearConnector = defineConnector({
           removeRelatedTo: ids('Related issues to unlink.'),
           project: nullable('string', 'Project name, id or identifier; null to remove.'),
           cycle: nullable('string', 'Cycle name, number or id; null to remove.'),
-          milestone: { type: 'string', description: 'Milestone of its project, name or id.' },
+          milestone: {
+            type: 'string',
+            description: "Milestone to move it into, name or id, in the issue's project.",
+          },
+          duplicateOf: nullable('string', 'The issue this duplicates; null to remove.'),
+          links: links('Links to attach. Existing links stay.'),
           parentId: nullable('string', 'Parent issue; null to remove.'),
           dueDate: nullable('string', 'ISO date; null to remove.'),
           estimate: nullable('number', 'Estimate; null to clear.'),
@@ -435,6 +607,39 @@ export const linearConnector = defineConnector({
           health: { type: 'string', enum: ['onTrack', 'atRisk', 'offTrack'] },
         },
         required: ['type', 'body'],
+      },
+    },
+    {
+      name: 'linear_update_status_update',
+      upstreamName: 'save_status_update',
+      description: 'Change a posted project or initiative update: its text or health.',
+      mutates: true,
+      // Replaces the body.
+      destructive: true,
+      inputSchema: {
+        type: 'object',
+        properties: {
+          type: { type: 'string', enum: ['project', 'initiative'] },
+          id: { type: 'string', description: 'Update id (from get_status_updates).' },
+          body: { type: 'string', description: 'The whole new text, Markdown.' },
+          health: { type: 'string', enum: ['onTrack', 'atRisk', 'offTrack'] },
+        },
+        required: ['type', 'id'],
+      },
+    },
+    {
+      name: 'linear_delete_status_update',
+      upstreamName: 'delete_status_update',
+      description: 'Delete (archive) a project or initiative update.',
+      mutates: true,
+      destructive: true,
+      inputSchema: {
+        type: 'object',
+        properties: {
+          type: { type: 'string', enum: ['project', 'initiative'] },
+          id: { type: 'string', description: 'Update id (from get_status_updates).' },
+        },
+        required: ['type', 'id'],
       },
     },
     {
@@ -463,8 +668,8 @@ export const linearConnector = defineConnector({
       name: 'linear_update_document',
       upstreamName: 'save_document',
       description:
-        'Change a document: its title, the whole content, or parts of it with patch. Does ' +
-        'not move it.',
+        'Change a document: its title, the whole content, or parts of it with patch, or ' +
+        'move it to another project or under another document.',
       mutates: true,
       // Replaces content.
       destructive: true,
@@ -475,6 +680,8 @@ export const linearConnector = defineConnector({
           title: { type: 'string' },
           content: { type: 'string', description: 'The whole new content, Markdown.' },
           patch,
+          project: { type: 'string', description: 'Project to move it to.' },
+          parentDocument: nullable('string', 'Document to move it under; null to the top.'),
         },
         required: ['id'],
       },
@@ -533,6 +740,10 @@ export const linearConnector = defineConnector({
           priority: { type: 'number', description: '0=None,1=Urgent,2=High,3=Medium,4=Low.' },
           startDate: { type: 'string', description: 'ISO date.' },
           targetDate: { type: 'string', description: 'ISO date.' },
+          labels: ids('Project label names or ids.'),
+          addInitiatives: ids('Initiatives it belongs to.'),
+          links: links('Links to add.'),
+          template: { type: 'string', description: 'Project template name or id to start from.' },
         },
         required: ['name', 'addTeams'],
       },
@@ -542,7 +753,8 @@ export const linearConnector = defineConnector({
       upstreamName: 'save_project',
       description:
         'Change a project: name, summary, description, status, priority, lead, dates, its ' +
-        'teams, or add links. Pass only what changes; null clears a field.',
+        'teams, labels or initiatives, or add links. Pass only what changes; null clears a ' +
+        'field.',
       mutates: true,
       // Replaces the description, clears fields, and removes teams.
       destructive: true,
@@ -561,19 +773,10 @@ export const linearConnector = defineConnector({
           targetDate: nullable('string', 'ISO date; null to remove.'),
           addTeams: ids('Teams to add.'),
           removeTeams: ids('Teams to remove.'),
-          links: {
-            type: 'array',
-            description: 'Links to add. Existing links stay.',
-            // Linear refuses a link without both, so the schema says so.
-            items: {
-              type: 'object',
-              properties: {
-                url: { type: 'string', description: 'https address.' },
-                title: { type: 'string', description: 'What the link is.' },
-              },
-              required: ['url', 'title'],
-            },
-          },
+          labels: ids('The whole new set of project labels.'),
+          addInitiatives: ids('Initiatives to add it to.'),
+          removeInitiatives: ids('Initiatives to take it out of.'),
+          links: links('Links to add. Existing links stay.'),
         },
         required: ['id'],
       },
@@ -594,6 +797,85 @@ export const linearConnector = defineConnector({
           parent: { type: 'string', description: 'Label group to put it in, name or id.' },
         },
         required: ['name'],
+      },
+    },
+    {
+      name: 'linear_update_issue_label',
+      upstreamName: 'save_issue_label',
+      description: 'Change an issue label: its name, color, description or group.',
+      mutates: true,
+      // Renames the label on every issue that has it.
+      destructive: true,
+      inputSchema: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', description: 'Label name or id.' },
+          name: { type: 'string' },
+          color: { type: 'string', description: 'Hex color.' },
+          description: nullable('string', 'Null to clear.'),
+          parent: nullable('string', 'Label group, name or id; null to take it out.'),
+          teamId: { type: 'string', description: 'Team id, when two teams share the name.' },
+        },
+        required: ['id'],
+      },
+    },
+    {
+      name: 'linear_create_initiative',
+      upstreamName: 'save_initiative',
+      description: 'Create an initiative.',
+      mutates: true,
+      destructive: false,
+      inputSchema: {
+        type: 'object',
+        properties: {
+          name: { type: 'string' },
+          summary: { type: 'string', description: 'One line, up to 255 characters.' },
+          description: { type: 'string', description: 'Markdown.' },
+          owner: { type: 'string', description: 'Name, email, id or "me".' },
+          status: { type: 'string', description: 'Planned, Active, Completed...' },
+          targetDate: { type: 'string', description: 'ISO date.' },
+          parentInitiatives: ids('Initiatives to put it under.'),
+        },
+        required: ['name'],
+      },
+    },
+    {
+      name: 'linear_update_initiative',
+      upstreamName: 'save_initiative',
+      description:
+        'Change an initiative: name, summary, description, status, owner or target date. ' +
+        'Add projects to it with linear_update_project.',
+      mutates: true,
+      // Replaces the description and clears fields.
+      destructive: true,
+      inputSchema: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', description: 'Initiative name, id, identifier or slug.' },
+          name: { type: 'string' },
+          summary: { type: 'string' },
+          description: { type: 'string', description: 'The whole new description, Markdown.' },
+          patch,
+          status: { type: 'string' },
+          owner: nullable('string', 'Name, email, id or "me"; null to remove.'),
+          targetDate: nullable('string', 'ISO date; null to remove.'),
+          parentInitiatives: ids('Initiatives to put it under. Existing parents stay.'),
+        },
+        required: ['id'],
+      },
+    },
+    {
+      name: 'linear_delete_attachment',
+      upstreamName: 'delete_attachment',
+      description: "Remove a link or file from an issue's resources. Linear keeps the stored file.",
+      mutates: true,
+      destructive: true,
+      inputSchema: {
+        type: 'object',
+        properties: {
+          id: { type: 'string', description: "Attachment id from get_issue's attachments." },
+        },
+        required: ['id'],
       },
     },
   ],

@@ -25,11 +25,37 @@ const EXPECTED = [
   'get_issue',
   'list_teams',
   'list_projects',
+  'list_issue_statuses',
+  'list_documents',
+  'get_document',
+  'get_status_updates',
+  'get_project',
+  'list_milestones',
+  'get_milestone',
+  'list_cycles',
+  'list_issue_labels',
+  'list_users',
+  'list_comments',
+  'list_initiatives',
+  'get_initiative',
+  'list_project_labels',
+  'list_templates',
+  'get_template',
+  'get_attachment',
   // Linear's writes are upserts. This script is what caught that `create_issue`
   // / `create_comment` do not exist upstream; the list has to be kept in step
   // with the connector or it reports PARTIAL against correct code.
   'save_issue',
   'save_comment',
+  'delete_comment',
+  'save_status_update',
+  'delete_status_update',
+  'save_document',
+  'save_milestone',
+  'save_project',
+  'save_issue_label',
+  'save_initiative',
+  'delete_attachment',
 ];
 
 if (!TOKEN) {

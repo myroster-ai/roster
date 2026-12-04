@@ -28,34 +28,48 @@ the first time someone connects an account.
 **Connect:** ask the assistant to connect a Linear account and give it a name.
 Open the link, pick the workspace on Linear's page, approve.
 
-| Tool                          | What it does                                                                              |            |
-| ----------------------------- | ----------------------------------------------------------------------------------------- | ---------- |
-| `linear_list_issues`          | List issues, filtered by team, assignee or state                                          |            |
-| `linear_get_issue`            | Get one issue by its identifier, such as `ENG-123`                                        |            |
-| `linear_list_teams`           | List the teams the account can see                                                        |            |
-| `linear_list_projects`        | List projects, optionally for one team                                                    |            |
-| `linear_list_issue_statuses`  | List a team's workflow states, such as "In Review"                                        |            |
-| `linear_list_documents`       | List or search documents                                                                  |            |
-| `linear_get_document`         | Read a document                                                                           |            |
-| `linear_get_status_updates`   | Read project updates                                                                      |            |
-| `linear_get_project`          | Read a project, with its milestones, members or resources                                 |            |
-| `linear_list_milestones`      | List a project's milestones                                                               |            |
-| `linear_get_milestone`        | Read one milestone                                                                        |            |
-| `linear_list_cycles`          | List a team's cycles, or the current one                                                  |            |
-| `linear_list_issue_labels`    | List issue labels                                                                         |            |
-| `linear_list_users`           | List people, or find one by name or email                                                 |            |
-| `linear_list_comments`        | Read the comments on an issue, project, document or milestone                             |            |
-| `linear_create_issue`         | Create an issue, already in a project, milestone, cycle or status if you like             | asks first |
-| `linear_update_issue`         | Change an issue: status, assignee, fields, and "blocked by", "blocks" and "related" links | asks first |
-| `linear_create_comment`       | Comment on an issue                                                                       | asks first |
-| `linear_create_status_update` | Post a project update, with its health                                                    | asks first |
-| `linear_create_document`      | Create a document in a project, issue or team                                             | asks first |
-| `linear_update_document`      | Change a document's title or content                                                      | asks first |
-| `linear_create_milestone`     | Add a milestone to a project                                                              | asks first |
-| `linear_update_milestone`     | Change a milestone's name, description or target date                                     | asks first |
-| `linear_create_project`       | Create a project                                                                          | asks first |
-| `linear_update_project`       | Change a project: status, lead, dates, teams, description, links                          | asks first |
-| `linear_create_issue_label`   | Create an issue label                                                                     | asks first |
+| Tool                          | What it does                                                                          |            |
+| ----------------------------- | ------------------------------------------------------------------------------------- | ---------- |
+| `linear_list_issues`          | List or search issues by team, project, cycle, label, status, assignee or words       |            |
+| `linear_get_issue`            | Get one issue by its identifier, such as `ENG-123`                                    |            |
+| `linear_list_teams`           | List the teams the account can see                                                    |            |
+| `linear_list_projects`        | List or search projects, by team, initiative, status, label or member                 |            |
+| `linear_list_issue_statuses`  | List a team's workflow states, such as "In Review"                                    |            |
+| `linear_list_documents`       | List or search documents                                                              |            |
+| `linear_get_document`         | Read a document                                                                       |            |
+| `linear_get_status_updates`   | Read project updates                                                                  |            |
+| `linear_get_project`          | Read a project, with its milestones, members or resources                             |            |
+| `linear_list_milestones`      | List a project's milestones                                                           |            |
+| `linear_get_milestone`        | Read one milestone                                                                    |            |
+| `linear_list_cycles`          | List a team's cycles, or the current one                                              |            |
+| `linear_list_issue_labels`    | List issue labels                                                                     |            |
+| `linear_list_users`           | List people, or find one by name or email                                             |            |
+| `linear_list_comments`        | Read the comments on an issue, project, document or milestone                         |            |
+| `linear_list_initiatives`     | List or search initiatives                                                            |            |
+| `linear_get_initiative`       | Read an initiative, with its projects                                                 |            |
+| `linear_list_project_labels`  | List project labels                                                                   |            |
+| `linear_list_templates`       | List issue, project and document templates                                            |            |
+| `linear_get_template`         | Read a template                                                                       |            |
+| `linear_get_attachment`       | Read a file or link attached to an issue                                              |            |
+| `linear_create_issue`         | Create an issue, already in a project, milestone, cycle or status, or from a template | asks first |
+| `linear_update_issue`         | Change an issue: status, milestone, assignee, fields, links to other issues           | asks first |
+| `linear_create_comment`       | Comment on an issue, project, initiative, document, milestone or update, or reply     | asks first |
+| `linear_update_comment`       | Rewrite a comment                                                                     | asks first |
+| `linear_delete_comment`       | Delete a comment                                                                      | asks first |
+| `linear_create_status_update` | Post a project update, with its health                                                | asks first |
+| `linear_update_status_update` | Change a posted update's text or health                                               | asks first |
+| `linear_delete_status_update` | Delete a posted update                                                                | asks first |
+| `linear_create_document`      | Create a document in a project, issue or team                                         | asks first |
+| `linear_update_document`      | Change a document's title or content, or move it                                      | asks first |
+| `linear_create_milestone`     | Add a milestone to a project                                                          | asks first |
+| `linear_update_milestone`     | Change a milestone's name, description or target date                                 | asks first |
+| `linear_create_project`       | Create a project, or start one from a template                                        | asks first |
+| `linear_update_project`       | Change a project: status, lead, dates, teams, labels, initiatives, description, links | asks first |
+| `linear_create_initiative`    | Create an initiative                                                                  | asks first |
+| `linear_update_initiative`    | Change an initiative                                                                  | asks first |
+| `linear_create_issue_label`   | Create an issue label                                                                 | asks first |
+| `linear_update_issue_label`   | Rename or recolor an issue label                                                      | asks first |
+| `linear_delete_attachment`    | Remove a link or file from an issue                                                   | asks first |
 
 Good to know:
 
@@ -64,8 +78,13 @@ Good to know:
   and a create can never change an existing issue or document.
 - Links between issues are added without touching the existing ones; removing
   one is its own field (`removeBlockedBy` and the like).
-- Roster does not delete issues or documents, and does not edit a project update
-  once it is posted. `roster_call` reaches those, always after asking.
+- To move an issue into a milestone, `linear_update_issue` with `milestone`.
+  Linear has no way to take an issue out of a milestone except moving it to
+  another one or out of the project.
+- Linear's own MCP server cannot delete an issue, project, document or
+  milestone, so neither can Roster or `roster_call`. Do those in Linear. An
+  issue you no longer want can be moved to a "Canceled" status, or marked a
+  duplicate with `duplicateOf`.
 - Linear's tokens last 24 hours and are renewed by Roster when the account is
   used.
 

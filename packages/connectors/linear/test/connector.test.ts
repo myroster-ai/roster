@@ -21,7 +21,7 @@ describe('linear connector definition', () => {
     // Curated, never the whole surface: Linear's server lists about 100 tools,
     // most of them for its own app (notifications, customers, diffs, releases).
     // roster_call reaches the rest, always after asking.
-    expect(names.length).toBeLessThan(30);
+    expect(names.length).toBeLessThan(50);
     for (const n of names) expect(n).toMatch(/^linear_/);
     expect(new Set(names).size).toBe(names.length); // unique
   });
@@ -34,6 +34,62 @@ describe('linear connector definition', () => {
     expect(map['linear_create_issue']).toBe('save_issue');
     // upstream names are un-prefixed
     for (const up of Object.values(map)) expect(up).not.toMatch(/^linear_/);
+  });
+
+  it("maps only to tools on Linear's server", () => {
+    // Linear's live tool list, checked 2026-12-04. Linear has no delete for
+    // issues, projects, documents or milestones, so Roster cannot offer one.
+    const upstream = new Set([
+      'list_issues',
+      'get_issue',
+      'list_teams',
+      'list_projects',
+      'list_issue_statuses',
+      'list_documents',
+      'get_document',
+      'get_status_updates',
+      'get_project',
+      'list_milestones',
+      'get_milestone',
+      'list_cycles',
+      'list_issue_labels',
+      'list_users',
+      'list_comments',
+      'list_initiatives',
+      'get_initiative',
+      'list_project_labels',
+      'list_templates',
+      'get_template',
+      'get_attachment',
+      'save_issue',
+      'save_comment',
+      'delete_comment',
+      'save_status_update',
+      'delete_status_update',
+      'save_document',
+      'save_milestone',
+      'save_project',
+      'save_issue_label',
+      'save_initiative',
+      'delete_attachment',
+    ]);
+    for (const t of linearConnector.tools) {
+      expect(upstream.has(upstreamToolName(t)), t.name).toBe(true);
+    }
+  });
+
+  it('makes every change to something that exists name it, and every delete destructive', () => {
+    for (const t of linearConnector.tools.filter((x) => x.mutates)) {
+      const required = (t.inputSchema as { required?: string[] }).required ?? [];
+      if (/^linear_(update|delete)_/.test(t.name)) {
+        expect(required, t.name).toContain('id');
+        expect(t.destructive, t.name).toBe(true);
+      }
+      if (/^linear_create_/.test(t.name)) {
+        const props = (t.inputSchema as { properties: Record<string, unknown> }).properties;
+        expect('id' in props, t.name).toBe(false);
+      }
+    }
   });
 
   it('flags write tools as mutates (for server-side HITL later)', () => {
@@ -77,7 +133,7 @@ describe('linear connector definition', () => {
     expect(upstreamToolName(byName.get('linear_update_issue')!)).toBe('save_issue');
     expect(upstreamToolName(byName.get('linear_create_document')!)).toBe('save_document');
     expect(upstreamToolName(byName.get('linear_update_document')!)).toBe('save_document');
-    // A status update is only ever posted, never edited, through Roster.
+    // Posting an update can never edit one; that is linear_update_status_update.
     expect(schema('linear_create_status_update').properties).not.toHaveProperty('id');
   });
 
@@ -95,10 +151,17 @@ describe('linear connector definition', () => {
         .map((t) => t.name)
         .sort(),
     ).toEqual([
+      'linear_delete_attachment',
+      'linear_delete_comment',
+      'linear_delete_status_update',
+      'linear_update_comment',
       'linear_update_document',
+      'linear_update_initiative',
       'linear_update_issue',
+      'linear_update_issue_label',
       'linear_update_milestone',
       'linear_update_project',
+      'linear_update_status_update',
     ]);
     expect(
       writes
@@ -108,6 +171,7 @@ describe('linear connector definition', () => {
     ).toEqual([
       'linear_create_comment',
       'linear_create_document',
+      'linear_create_initiative',
       'linear_create_issue',
       'linear_create_issue_label',
       'linear_create_milestone',
