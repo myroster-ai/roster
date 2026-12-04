@@ -81,6 +81,12 @@ describe('linear connector definition', () => {
     expect(schema('linear_create_status_update').properties).not.toHaveProperty('id');
   });
 
+  it('describes a project link as Linear requires it: a url and a title', () => {
+    const update = linearConnector.tools.find((t) => t.name === 'linear_update_project')!;
+    const links = (update.inputSchema as { properties: Record<string, any> }).properties.links;
+    expect(links.items.required).toEqual(['url', 'title']);
+  });
+
   it('marks the updates as able to destroy, and the creates as only adding', () => {
     const writes = linearConnector.tools.filter((t) => t.mutates);
     expect(

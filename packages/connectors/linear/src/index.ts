@@ -563,8 +563,16 @@ export const linearConnector = defineConnector({
           removeTeams: ids('Teams to remove.'),
           links: {
             type: 'array',
-            description: 'Links to add: [{"url": "…", "title": "…"}]. Existing links stay.',
-            items: { type: 'object' },
+            description: 'Links to add. Existing links stay.',
+            // Linear refuses a link without both, so the schema says so.
+            items: {
+              type: 'object',
+              properties: {
+                url: { type: 'string', description: 'https address.' },
+                title: { type: 'string', description: 'What the link is.' },
+              },
+              required: ['url', 'title'],
+            },
           },
         },
         required: ['id'],
