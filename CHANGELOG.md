@@ -9,6 +9,8 @@ always listed under "Changed" or "Removed" with what to do about them.
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-04
+
 ### Added
 
 - Linear: move an issue to another status and change its fields, add or remove
