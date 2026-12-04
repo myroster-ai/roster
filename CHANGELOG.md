@@ -9,6 +9,28 @@ always listed under "Changed" or "Removed" with what to do about them.
 
 ## [Unreleased]
 
+### Added
+
+- A third write mode, `trusted`, for an account an agent works in: approve it
+  once with `roster_set_account_mode`, and that account's own write tools run
+  without a prompt until it is set back to `ask`. `roster_call`, and renaming,
+  disconnecting or changing the mode of an account, still ask. The prompt that
+  turns it on says it means no more prompts. See "Trusted accounts" in
+  docs/how-it-works.md.
+
+### Changed
+
+- The prompt for `roster_set_account_mode` says what the new mode does, for
+  example "set the WRITE MODE to READ-ONLY", instead of only "change the write
+  mode".
+
+### Upgrading
+
+- Migration `0002_account_write_mode_trusted.sql` widens the write-mode check to
+  allow `trusted`. `roster migrate` applies it on start; existing accounts keep
+  their mode. Before going back to an older image, set trusted accounts to
+  `ask`: the older image does not know the mode.
+
 ## [0.5.1] - 2026-12-04
 
 ### Changed

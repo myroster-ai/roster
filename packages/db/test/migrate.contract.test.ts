@@ -12,9 +12,9 @@
  */
 
 import { randomBytes } from 'node:crypto';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import postgres from 'postgres';
 import { applySchema, setServiceRolePassword } from '../src/migrate';
@@ -91,6 +91,66 @@ suite('applySchema against Postgres', () => {
     writeFileSync(join(dir, '0000_probe.sql'), `CREATE TABLE IF NOT EXISTS ${probe} (id int);\n`);
     expect(await applySchema(admin, dir)).toEqual(['0000_probe.sql']);
     expect(await exists(probe)).toBe(true);
+  });
+});
+
+suite('0002_account_write_mode_trusted.sql against Postgres', () => {
+  // Run in a schema of its own, on a table shaped like connected_accounts was
+  // after 0001, so the real tables (and the other suites using them) are never
+  // touched. The migration names the table unqualified, as every file here does,
+  // so the search path decides which table it changes.
+  let admin: ReturnType<typeof openAdminConnection>;
+  const schema = `wm_probe_${randomBytes(4).toString('hex')}`;
+  const file = readFileSync(
+    resolve(import.meta.dirname, '../drizzle/0002_account_write_mode_trusted.sql'),
+    'utf8',
+  );
+  const run = () => admin.unsafe(`SET search_path TO ${schema};\n${file}`);
+  const check = async () => {
+    const rows = (await admin.unsafe(
+      `SELECT oid, pg_get_constraintdef(oid) AS def FROM pg_constraint
+       WHERE conrelid = '${schema}.connected_accounts'::regclass
+         AND conname = 'connected_accounts_write_mode_ck'`,
+    )) as { oid: number; def: string }[];
+    return rows[0];
+  };
+  const insert = (mode: string) =>
+    admin.unsafe(`INSERT INTO ${schema}.connected_accounts (write_mode) VALUES ($1)`, [mode]);
+
+  beforeAll(async () => {
+    admin = openAdminConnection(PG_URL as string);
+    await admin.unsafe(`CREATE SCHEMA ${schema}`);
+    await admin.unsafe(
+      `CREATE TABLE ${schema}.connected_accounts (
+         write_mode text NOT NULL DEFAULT 'ask'
+         CONSTRAINT connected_accounts_write_mode_ck CHECK (write_mode IN ('ask', 'read-only'))
+       )`,
+    );
+    await insert('read-only');
+  });
+
+  afterAll(async () => {
+    await admin?.unsafe(`DROP SCHEMA IF EXISTS ${schema} CASCADE`);
+    await admin?.unsafe('RESET search_path');
+    await admin?.end();
+  });
+
+  it('allows trusted afterwards, keeps the existing rows, and still refuses anything else', async () => {
+    await expect(insert('trusted')).rejects.toThrow(/write_mode_ck/);
+    await run();
+    expect((await check())?.def).toContain('trusted');
+    await insert('trusted');
+    await expect(insert('allow')).rejects.toThrow(/write_mode_ck/);
+    const rows = (await admin.unsafe(
+      `SELECT write_mode FROM ${schema}.connected_accounts ORDER BY write_mode`,
+    )) as { write_mode: string }[];
+    expect(rows.map((r) => r.write_mode)).toEqual(['read-only', 'trusted']);
+  });
+
+  it('changes nothing when run again, as it is on every start', async () => {
+    const before = await check();
+    await run();
+    expect(await check()).toEqual(before);
   });
 });
 

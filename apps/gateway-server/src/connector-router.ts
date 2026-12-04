@@ -158,61 +158,66 @@ export class ConnectorRouter {
         if (account.writeMode === 'read-only') {
           return this.fail(new WriteRefusedError(readOnlyReason(provider, alias)), injectedToken);
         }
-        const confirmer = ctx.confirmWrite ?? new DenyWriteConfirmer();
-        const decision = await confirmer.confirm({
-          provider,
-          alias,
-          accountEmail: account.accountEmail,
-          // For the escape hatch the name that matters is the one being
-          // forwarded: "roster_call" says nothing about what will happen.
-          tool: name === ROSTER_CALL ? `${resolved.upstreamTool} (through ${ROSTER_CALL})` : name,
-          args: forwardArgs,
-          // For a change approved later on a page. The account is resolved
-          // again then, so an access token that expired meanwhile is renewed,
-          // and the owner is still the one from this verified call.
-          perform: async () => {
-            let token = '';
-            try {
-              const fresh = await this.accounts.getAccessToken({
-                ownerId: ctx.ownerId,
-                provider,
-                alias,
-              });
-              token = fresh.accessToken;
-              // Checked again here: the account may have been made read-only
-              // while this change waited on its approval page. Worded for the
-              // person reading that page, not for the model.
-              if (fresh.writeMode === 'read-only') {
-                return {
-                  ok: false,
-                  detail:
-                    `"${alias}" (${provider}) was made read-only in Roster after this ` +
-                    'change was requested, so it was not made.',
-                };
+        // A trusted account's own write tools run without a prompt: the person
+        // approved that once, when they set the mode. roster_call still asks,
+        // because it reaches any tool the provider has, deletes included.
+        if (!(account.writeMode === 'trusted' && name !== ROSTER_CALL)) {
+          const confirmer = ctx.confirmWrite ?? new DenyWriteConfirmer();
+          const decision = await confirmer.confirm({
+            provider,
+            alias,
+            accountEmail: account.accountEmail,
+            // For the escape hatch the name that matters is the one being
+            // forwarded: "roster_call" says nothing about what will happen.
+            tool: name === ROSTER_CALL ? `${resolved.upstreamTool} (through ${ROSTER_CALL})` : name,
+            args: forwardArgs,
+            // For a change approved later on a page. The account is resolved
+            // again then, so an access token that expired meanwhile is renewed,
+            // and the owner is still the one from this verified call.
+            perform: async () => {
+              let token = '';
+              try {
+                const fresh = await this.accounts.getAccessToken({
+                  ownerId: ctx.ownerId,
+                  provider,
+                  alias,
+                });
+                token = fresh.accessToken;
+                // Checked again here: the account may have been made read-only
+                // while this change waited on its approval page. Worded for the
+                // person reading that page, not for the model.
+                if (fresh.writeMode === 'read-only') {
+                  return {
+                    ok: false,
+                    detail:
+                      `"${alias}" (${provider}) was made read-only in Roster after this ` +
+                      'change was requested, so it was not made.',
+                  };
+                }
+                const later = await this.upstream.call({
+                  connectorId: resolved.def.id,
+                  tool: resolved.upstreamTool,
+                  args: resolved.upstreamArgs,
+                  upstream: resolved.def.upstream,
+                  accessToken: token,
+                });
+                const shown = this.ok(later.content, later.isError, token);
+                return { ok: !later.isError, detail: shown.content[0]?.text ?? '' };
+              } catch (err) {
+                // Read by the person on the approval page, not by the assistant.
+                if (err instanceof AccountUnavailableError) {
+                  return { ok: false, detail: forPerson(err) };
+                }
+                return { ok: false, detail: this.fail(err, token).content[0]?.text ?? '' };
               }
-              const later = await this.upstream.call({
-                connectorId: resolved.def.id,
-                tool: resolved.upstreamTool,
-                args: resolved.upstreamArgs,
-                upstream: resolved.def.upstream,
-                accessToken: token,
-              });
-              const shown = this.ok(later.content, later.isError, token);
-              return { ok: !later.isError, detail: shown.content[0]?.text ?? '' };
-            } catch (err) {
-              // Read by the person on the approval page, not by the assistant.
-              if (err instanceof AccountUnavailableError) {
-                return { ok: false, detail: forPerson(err) };
-              }
-              return { ok: false, detail: this.fail(err, token).content[0]?.text ?? '' };
-            }
-          },
-        });
-        if (!decision.approved) {
-          return this.fail(
-            new WriteRefusedError(decision.reason ?? 'Write not confirmed.'),
-            injectedToken,
-          );
+            },
+          });
+          if (!decision.approved) {
+            return this.fail(
+              new WriteRefusedError(decision.reason ?? 'Write not confirmed.'),
+              injectedToken,
+            );
+          }
         }
       }
       const result = await this.upstream.call({

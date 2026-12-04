@@ -215,6 +215,71 @@ describe('write mode on the router', () => {
   });
 });
 
+describe('a trusted account', () => {
+  it('runs its own write tools without a prompt', async () => {
+    const h = await harness();
+    await h.accounts.setWriteMode(h.key('work'), 'trusted');
+    const confirmer = new SpyConfirmer(false);
+
+    const res = await h.router.call(
+      'fake_create',
+      { account: 'work', title: 'x' },
+      { ownerId: OWNER, confirmWrite: confirmer },
+    );
+
+    expect(res.isError).toBe(false);
+    expect(confirmer.seen).toHaveLength(0);
+    expect(h.calls).toEqual([{ tool: 'fake_create', accessToken: 'fake_worktoken123' }]);
+  });
+
+  it('still asks before roster_call, which can reach any tool, deletes included', async () => {
+    const h = await harness();
+    await h.accounts.setWriteMode(h.key('work'), 'trusted');
+    const confirmer = new SpyConfirmer(false);
+
+    const res = await h.router.call(
+      'roster_call',
+      { provider: 'fake', account: 'work', tool: 'delete_everything', args: {} },
+      { ownerId: OWNER, confirmWrite: confirmer },
+    );
+
+    expect(res.isError).toBe(true);
+    expect(confirmer.seen).toHaveLength(1);
+    expect(h.calls).toHaveLength(0);
+  });
+
+  it('leaves the other accounts asking', async () => {
+    const h = await harness();
+    await h.accounts.setWriteMode(h.key('work'), 'trusted');
+    const confirmer = new SpyConfirmer(false);
+
+    const res = await h.router.call(
+      'fake_create',
+      { account: 'personal', title: 'x' },
+      { ownerId: OWNER, confirmWrite: confirmer },
+    );
+
+    expect(res.isError).toBe(true);
+    expect(confirmer.seen.map((r) => r.alias)).toEqual(['personal']);
+    expect(h.calls).toHaveLength(0);
+  });
+
+  it('still refuses an undeclared or missing argument, prompt or not', async () => {
+    const h = await harness();
+    await h.accounts.setWriteMode(h.key('work'), 'trusted');
+
+    const res = await h.router.call(
+      'fake_create',
+      { account: 'work', title: 'x', id: 'ISSUE-1' },
+      { ownerId: OWNER, confirmWrite: new SpyConfirmer(true) },
+    );
+
+    expect(res.isError).toBe(true);
+    expect(res.content[0]?.text).toContain('does not take "id"');
+    expect(h.calls).toHaveLength(0);
+  });
+});
+
 describe('roster_set_account_mode', () => {
   it('asks first, names the account, and changes nothing when declined', async () => {
     const h = await harness();
@@ -273,6 +338,50 @@ describe('roster_set_account_mode', () => {
     expect(res.isError).toBe(true);
     expect(confirmer.seen).toHaveLength(1);
     expect(await modes(h.accounts)).toEqual({ personal: 'ask', work: 'read-only' });
+  });
+
+  it('says plainly in the prompt that trusting means no more prompts, and asks first', async () => {
+    const h = await harness();
+    const confirmer = new SpyConfirmer(false);
+    const call = await mcpClient(h, confirmer);
+
+    const res = await call('roster_set_account_mode', {
+      provider: 'fake',
+      account: 'work',
+      mode: 'trusted',
+    });
+
+    expect(res.isError).toBe(true);
+    expect(confirmer.seen[0]?.impact).toBe(
+      'set the WRITE MODE to TRUSTED, so changes go through WITHOUT ASKING, for',
+    );
+    expect(await modes(h.accounts)).toEqual({ personal: 'ask', work: 'ask' });
+  });
+
+  it('trusts an account once approved, and asks before taking trust away again', async () => {
+    const h = await harness();
+    const approve = new SpyConfirmer(true);
+    const call = await mcpClient(h, approve);
+
+    const set = await call('roster_set_account_mode', {
+      provider: 'fake',
+      account: 'work',
+      mode: 'trusted',
+    });
+    expect(set.isError).toBe(false);
+    expect(JSON.parse(set.text)).toMatchObject({ writeMode: 'trusted', previous: 'ask' });
+
+    // The model cannot quietly widen or keep trust: every mode change asks.
+    const decline = new SpyConfirmer(false);
+    const again = await mcpClient(h, decline);
+    const back = await again('roster_set_account_mode', {
+      provider: 'fake',
+      account: 'work',
+      mode: 'ask',
+    });
+    expect(back.isError).toBe(true);
+    expect(decline.seen[0]?.impact).toBe('set the WRITE MODE back to ASK for');
+    expect(await modes(h.accounts)).toEqual({ personal: 'ask', work: 'trusted' });
   });
 
   it('refuses an unknown mode or account WITHOUT prompting', async () => {

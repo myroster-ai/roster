@@ -116,8 +116,11 @@ interface ManagementTool {
     ctx: RosterContext,
     deps: RosterServerDeps,
   ) => Promise<ManagementTarget | null>;
-  /** Phrase for the prompt headline, e.g. "DISCONNECT and REVOKE access to". */
-  impact?: string;
+  /**
+   * Phrase for the prompt headline, e.g. "DISCONNECT and REVOKE access to". A
+   * function when the wording depends on the arguments.
+   */
+  impact?: string | ((args: Record<string, unknown>) => string);
   handler: (
     args: Record<string, unknown>,
     ctx: RosterContext,
@@ -153,7 +156,8 @@ const MANAGEMENT_TOOLS: ManagementTool[] = [
     name: 'roster_list_accounts',
     description:
       'List the accounts connected for the current user: provider, alias, email, status, ' +
-      'and writeMode ("ask" or "read-only"; writes to a read-only account are refused).',
+      'and writeMode: "ask" (each write asks first), "read-only" (writes are refused) or ' +
+      '"trusted" (its write tools run without asking).',
     inputSchema: { type: 'object', properties: {} },
     annotations: { readOnlyHint: true, openWorldHint: false },
     mutates: false,
@@ -374,9 +378,10 @@ const MANAGEMENT_TOOLS: ManagementTool[] = [
   {
     name: 'roster_set_account_mode',
     description:
-      'Set what Roster may do on a connected account. "read-only" refuses every write ' +
-      'to it, with no prompt, so picking it by mistake changes nothing. "ask" (the ' +
-      'default) asks before each write. Only use this when the user asks for it.',
+      'Set what Roster may do on a connected account. "ask" (the default) asks before ' +
+      'each write. "read-only" refuses every write to it, with no prompt, so picking it by ' +
+      'mistake changes nothing. "trusted" lets its write tools run without asking, until ' +
+      'set back; roster_call still asks. Only use this when the user asks for it.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -385,7 +390,7 @@ const MANAGEMENT_TOOLS: ManagementTool[] = [
         mode: {
           type: 'string',
           enum: [...WRITE_MODES],
-          description: '"read-only" or "ask".',
+          description: '"ask", "read-only" or "trusted".',
         },
       },
       required: ['provider', 'account', 'mode'],
@@ -403,7 +408,13 @@ const MANAGEMENT_TOOLS: ManagementTool[] = [
      * the model, decides which accounts they can no longer change through Roster.
      */
     mutates: true,
-    impact: 'CHANGE THE WRITE MODE of',
+    // Says what the new mode does, because that is what is being approved.
+    impact: (args) =>
+      args.mode === 'trusted'
+        ? 'set the WRITE MODE to TRUSTED, so changes go through WITHOUT ASKING, for'
+        : args.mode === 'read-only'
+          ? 'set the WRITE MODE to READ-ONLY for'
+          : 'set the WRITE MODE back to ASK for',
     // The mode is checked before the prompt, so nobody is asked to approve a
     // change that would then fail.
     resolveTarget: async (args, ctx, deps) => {
@@ -431,7 +442,10 @@ const MANAGEMENT_TOOLS: ManagementTool[] = [
         next:
           set.writeMode === 'read-only'
             ? `Writes to "${set.alias}" are now refused without asking. Reading still works.`
-            : `Writes to "${set.alias}" ask the user first again.`,
+            : set.writeMode === 'trusted'
+              ? `Writes to "${set.alias}" now go through without asking, until the mode is set ` +
+                'back. roster_call and the account tools still ask.'
+              : `Writes to "${set.alias}" ask the user first again.`,
       };
     },
   },
@@ -499,7 +513,7 @@ async function confirmManagement(
     accountEmail: target?.accountEmail ?? null,
     tool: tool.name,
     args,
-    impact: tool.impact,
+    impact: typeof tool.impact === 'function' ? tool.impact(args) : tool.impact,
     // Run from the approval page, if it comes to that. The same handler, with
     // the owner from this verified session.
     perform: async () => ({
