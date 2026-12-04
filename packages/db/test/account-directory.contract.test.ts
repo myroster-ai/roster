@@ -399,6 +399,15 @@ for (const impl of impls) {
       expect((await dir.listByOwner(OWNER_A))[0]?.writeMode).toBe('ask');
     });
 
+    it('stores every write mode, trusted included', async () => {
+      // On Postgres this needs 0002's wider check constraint.
+      const created = await dir.insert(newAccount());
+      for (const mode of ['trusted', 'read-only', 'ask'] as const) {
+        await dir.setWriteMode({ id: created.id, ownerId: OWNER_A }, mode);
+        expect((await dir.listByOwner(OWNER_A))[0]?.writeMode, mode).toBe(mode);
+      }
+    });
+
     it('refuses a cross-owner write mode change, and one on a disconnected account', async () => {
       const created = await dir.insert(newAccount());
       await expect(
