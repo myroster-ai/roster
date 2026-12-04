@@ -237,6 +237,31 @@ affected.
 - For Gmail, read-only also means no drafts, since saving a draft is a write.
 - Disconnecting and connecting an account again starts it at `ask`.
 
+### Trusted accounts
+
+An agent that works through a project makes many changes in a row, and a prompt
+for each one stops it every time. For the account it works in, set the write
+mode to `trusted`:
+
+```
+roster_set_account_mode  provider: linear · account: work · mode: trusted
+```
+
+That asks you once, in words that say what it does ("set the WRITE MODE to
+TRUSTED, so changes go through WITHOUT ASKING"). From then on the account's own
+write tools, such as `linear_update_issue` or `linear_create_document`, run
+without a prompt, until you set the mode back to `ask`.
+
+- `roster_call` still asks on a trusted account. It reaches any tool the app
+  has, deletes included, and Roster cannot tell what an unlisted tool does.
+- Renaming, disconnecting and changing the mode of any account still ask, so a
+  model cannot trust another account, or keep this one trusted, by itself.
+- Arguments are still checked: a write that leaves out a required argument or
+  adds one the tool does not take is refused, prompt or not.
+- Other accounts, including other accounts of the same app, keep asking.
+- Nothing stops a wrong change on a trusted account before it happens: the
+  prompt was what did that. Trust only the account the agent is meant to change.
+
 ## Rate limits
 
 Approval stops one unintended write. It does not stop an assistant that has
@@ -293,6 +318,10 @@ Read these before deciding what to connect.
   sure it is shown to a person and names the account; it cannot make that person
   read it. Accounts you only read from can be made read-only, which removes
   their prompt altogether.
+- **A change on a trusted account.** Its own write tools run without a prompt,
+  so a wrong change, or a change on the wrong trusted account, goes through.
+  Trust only the accounts an agent is meant to change, and set them back to
+  `ask` when it is done.
 - **A client that approves for you.** If an MCP client answers prompts by
   itself, Roster cannot tell.
 - **What the assistant does with what it reads.** Roster passes the app's answer

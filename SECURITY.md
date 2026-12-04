@@ -135,7 +135,8 @@ you should know them before you deploy:
   to a private address is not caught. Roster only does this for the providers
   built into it.
 - **Write confirmation depends on the MCP client.** Roster asks the person, not
-  the model, to approve each write, using MCP elicitation. A client that cannot
+  the model, to approve each write, using MCP elicitation, unless the person
+  has set that account to `trusted`, which they approve once. A client that cannot
   show that prompt gets a refusal, never a silent write, or, with sign-in on, a
   link to an approval page on this Roster. A client that answers the prompt on
   the person's behalf defeats it, and Roster cannot tell.

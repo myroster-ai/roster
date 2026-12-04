@@ -48,7 +48,7 @@ export const connectedAccounts = pgTable(
     refreshLeaseOwner: text('refresh_lease_owner'),
 
     status: text('status').notNull().default('active'),
-    // 'ask' or 'read-only' (0001_account_write_mode.sql). See WriteMode in core-domain.
+    // 'ask', 'read-only' or 'trusted' (0001 and 0002 migrations). See WriteMode in core-domain.
     writeMode: text('write_mode').notNull().default('ask'),
 
     createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
@@ -60,11 +60,11 @@ export const connectedAccounts = pgTable(
   // Without them this file and the migration disagree, and regenerating the
   // migration from this schema would silently drop soft-delete-aware
   // uniqueness — a disconnected alias could then never be reconnected.
-  // The check mirrors 0001_account_write_mode.sql for the same reason.
+  // The check mirrors 0002_account_write_mode_trusted.sql for the same reason.
   (t) => ({
     writeModeCk: check(
       'connected_accounts_write_mode_ck',
-      sql`${t.writeMode} in ('ask','read-only')`,
+      sql`${t.writeMode} in ('ask','read-only','trusted')`,
     ),
     ownerProviderAlias: uniqueIndex('connected_accounts_owner_provider_alias_uq')
       .on(t.ownerId, t.provider, t.alias)
