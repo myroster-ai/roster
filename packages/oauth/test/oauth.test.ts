@@ -15,6 +15,7 @@ import {
   discoverProvider,
   exchangeCode,
   OAuthError,
+  MAX_PENDING_PER_OWNER,
   PendingAuthorizationStore,
   refreshAccessToken,
   registerClient,
@@ -350,6 +351,20 @@ describe('pending authorization store', () => {
     s.put(entry('st', 1000));
     expect(s.take('st')).toBeDefined();
     expect(s.take('st')).toBeUndefined();
+  });
+
+  it('keeps at most a set number in flight per owner, dropping the oldest', () => {
+    let t = 1000;
+    const s = new PendingAuthorizationStore({ now: () => t });
+    for (let i = 0; i < MAX_PENDING_PER_OWNER + 5; i++) {
+      s.put({ ...entry(`st-${i}`, t), ownerId: 'owner-1' });
+      t += 1;
+    }
+    s.put({ ...entry('other', t), ownerId: 'owner-2' });
+    expect(s.size).toBe(MAX_PENDING_PER_OWNER + 1);
+    expect(s.take('st-0')).toBeUndefined();
+    expect(s.take(`st-${MAX_PENDING_PER_OWNER + 4}`)).toBeDefined();
+    expect(s.take('other')).toBeDefined();
   });
 
   it('expires an abandoned authorization', () => {

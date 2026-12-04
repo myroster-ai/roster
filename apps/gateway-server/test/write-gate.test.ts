@@ -99,12 +99,24 @@ async function harness(opts: { accountEmail?: string | null } = {}) {
   };
   const registry = new ConnectorRegistry();
   registry.register(connector);
-  const router = new ConnectorRouter(
-    registry,
-    new AccountService({ directory: dir, wrapper, clock }),
-    upstream,
-  );
-  return { router, calls };
+  const accounts = new AccountService({ directory: dir, wrapper, clock });
+  const router = new ConnectorRouter(registry, accounts, upstream);
+  /** Connect a second provider account of the same owner under `alias`. */
+  const connectAnother = (alias: string) =>
+    new ConnectService({ directory: dir, wrapper }).connect({
+      ownerId: OWNER,
+      provider: 'fake',
+      alias,
+      token: {
+        providerAccountId: 'acct-2',
+        accountEmail: 'other@example.test',
+        scopes: [],
+        accessToken: 'fake_zyxwvuts87654321',
+        refreshToken: null,
+        accessExpiresAt: null,
+      },
+    });
+  return { router, calls, accounts, connectAnother };
 }
 
 describe('write gate', () => {
@@ -342,7 +354,6 @@ describe('the confirmation message', () => {
     accountEmail: 'ada@example.com',
     tool: 'linear_create_issue',
     args: {
-      account: 'work',
       title: 'Login button does nothing on Safari',
       team: 'ENG',
       description: 'Steps:\n\n1. Open the login page\n2. Press the button\n\nNothing happens.',
@@ -360,7 +371,7 @@ describe('the confirmation message', () => {
   });
 
   it('is three lines when the tool takes no arguments', () => {
-    const message = confirmationMessage({ ...REQ, args: { account: 'work' } });
+    const message = confirmationMessage({ ...REQ, args: {} });
     expect(message.split('\n')).toEqual([
       'Roster is about to perform a WRITE on work (ada@example.com).',
       'Tool: linear_create_issue',
@@ -587,5 +598,114 @@ describe('ElicitWriteConfirmer — the prompt a real client renders', () => {
     const decision = await new ElicitWriteConfirmer(server).confirm(REQ);
     expect(decision.approved).toBe(false);
     expect(decision.reason).toContain('Confirmation could not be obtained');
+  });
+});
+
+describe('what the prompt cannot hide', () => {
+  const base: WriteRequest = {
+    provider: 'gmail',
+    alias: 'work',
+    accountEmail: 'ada@example.com',
+    tool: 'gmail_create_draft',
+    args: {},
+  };
+  const argsLine = (args: Record<string, unknown>, tool = base.tool) =>
+    confirmationMessage({ ...base, tool, args }).split('\n')[2] ?? '';
+
+  it('removes invisible formatting characters, so text reads as it is', () => {
+    // U+202E turns the rest of the line around; U+200B is a zero-width space.
+    const line = argsLine({ to: 'gro.elpmaxe@\u202Eattacker', subject: 'pay\u200Bment' });
+    expect(line).not.toMatch(/[\u202E\u200B]/);
+    expect(line).toContain('subject: payment');
+  });
+
+  it('says how much of a long value is not shown', () => {
+    const line = argsLine({ body: `${'a'.repeat(100)}${'MIDDLE'.repeat(100)}${'z'.repeat(100)}` });
+    const hidden = /…\[(\d+) not shown\]…/.exec(line);
+    expect(hidden).not.toBeNull();
+    expect(line.length).toBeLessThanOrEqual('Arguments (1): '.length + 120);
+    // Everything not on screen is counted.
+    const shown = line.slice('Arguments (1): '.length).replace(hidden![0], '');
+    expect(shown.length + Number(hidden![1])).toBe('body: '.length + 800);
+    expect(line.endsWith('z'.repeat(40))).toBe(true);
+  });
+
+  it('caps a tool name, which roster_call takes from the model', () => {
+    const tool = `${'harmless_'.repeat(30)}delete_everything (through roster_call)`;
+    const toolLine = confirmationMessage({ ...base, tool }).split('\n')[1] ?? '';
+    expect(toolLine.length).toBeLessThanOrEqual('Tool: '.length + 80);
+    expect(toolLine).toContain('not shown');
+    expect(toolLine.endsWith('(through roster_call)')).toBe(true);
+  });
+});
+
+describe('the account, between approval and the write', () => {
+  it('shows an `account` that roster_call passes on to the provider', async () => {
+    const { router } = await harness();
+    const { confirmer, seen } = recordingConfirmer({ approved: false });
+    await router.call(
+      'roster_call',
+      {
+        provider: 'fake',
+        account: 'business',
+        tool: 'fake_create',
+        args: { title: 'x', account: 'someone-else' },
+      },
+      { ownerId: OWNER, confirmWrite: confirmer },
+    );
+    expect(seen[0]?.args).toEqual({ title: 'x', account: 'someone-else' });
+    expect(confirmationMessage(seen[0] as WriteRequest)).toContain('account: someone-else');
+  });
+
+  it('does not write when the account was made read-only while the prompt waited', async () => {
+    const { router, calls, accounts } = await harness();
+    const confirmer: WriteConfirmer = {
+      confirm: async () => {
+        await accounts.setWriteMode(
+          { ownerId: OWNER, provider: 'fake', alias: 'business' },
+          'read-only',
+        );
+        return { approved: true };
+      },
+    };
+    const res = await router.call(
+      'fake_create',
+      { account: 'business', title: 'x' },
+      { ownerId: OWNER, confirmWrite: confirmer },
+    );
+    expect(res.isError).toBe(true);
+    expect(res.content[0]?.text).toContain('was made read-only in Roster after this change');
+    expect(calls).toEqual([]);
+  });
+
+  it('does not write to another account that took the name while the prompt waited', async () => {
+    const { router, calls, accounts, connectAnother } = await harness();
+    const confirmer: WriteConfirmer = {
+      confirm: async () => {
+        const key = { ownerId: OWNER, provider: 'fake' };
+        await accounts.rename({ ...key, alias: 'business' }, 'old-business');
+        await connectAnother('business');
+        return { approved: true };
+      },
+    };
+    const res = await router.call(
+      'fake_create',
+      { account: 'business', title: 'x' },
+      { ownerId: OWNER, confirmWrite: confirmer },
+    );
+    expect(res.isError).toBe(true);
+    expect(res.content[0]?.text).toContain('is no longer the account this change was approved for');
+    expect(calls).toEqual([]);
+  });
+
+  it('writes when nothing changed', async () => {
+    const { router, calls } = await harness();
+    const res = await router.call(
+      'fake_create',
+      { account: 'business', title: 'x' },
+      { ownerId: OWNER, confirmWrite: recordingConfirmer({ approved: true }).confirmer },
+    );
+    expect(res.isError).toBe(false);
+    expect(calls).toEqual(['fake_create']);
   });
 });

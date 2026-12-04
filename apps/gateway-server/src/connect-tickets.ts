@@ -53,6 +53,13 @@ import { randomBytes } from 'node:crypto';
  */
 export const TICKET_TTL_MS = 5 * 60 * 1000;
 
+/**
+ * Most unused tickets one owner may hold, for the same reason as
+ * MAX_PENDING_PER_OWNER: past it the owner's oldest goes, so the newest link
+ * always works and a loop cannot grow the store.
+ */
+export const MAX_TICKETS_PER_OWNER = 20;
+
 /** Operations between memory sweeps — see `maybeSweep`. */
 const SWEEP_EVERY = 100;
 
@@ -94,6 +101,7 @@ export class ConnectTicketStore {
    */
   mint(target: ConnectTarget): string {
     this.maybeSweep();
+    this.makeRoomFor(target.ownerId);
     const ticket = randomBytes(32).toString('base64url');
     this.entries.set(ticket, { ...target, createdAt: this.clock.now() });
     return ticket;
@@ -125,6 +133,16 @@ export class ConnectTicketStore {
     const hit = this.live(ticket);
     this.entries.delete(ticket);
     return hit?.authorizeUrl;
+  }
+
+  /** Drop the owner's oldest tickets until one more fits under the cap. */
+  private makeRoomFor(ownerId: string): void {
+    const own = [...this.entries].filter(([, e]) => e.ownerId === ownerId);
+    if (own.length < MAX_TICKETS_PER_OWNER) return;
+    own.sort(([, a], [, b]) => a.createdAt - b.createdAt);
+    for (const [ticket] of own.slice(0, own.length - MAX_TICKETS_PER_OWNER + 1)) {
+      this.entries.delete(ticket);
+    }
   }
 
   /** The entry, unless it is missing or past its lifetime. */

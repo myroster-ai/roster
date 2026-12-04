@@ -55,6 +55,8 @@ export interface GatewayDeps {
   revoker?: RevokeService;
   /** Connectors this build has that this install has not switched on. */
   notEnabled?: NotEnabledConnector[];
+  /** The router's limiter, shared with Roster's own tools. */
+  rateLimiter?: RateLimiter;
 }
 
 export interface BuildResult {
@@ -599,7 +601,10 @@ export async function buildDeps(
 
   // Volume control sits alongside the write gate: the gate stops one unintended
   // write, this stops a thousand legitimate-looking reads.
-  const router = new ConnectorRouter(registry, accounts, upstream, new RateLimiter());
+  // One limiter for every tool, so a person's budget is one budget: Roster's
+  // own account tools draw on it too (server.ts).
+  const rateLimiter = new RateLimiter();
+  const router = new ConnectorRouter(registry, accounts, upstream, rateLimiter);
 
   // Seeding is a dev affordance: never pre-load accounts from env in production,
   // whatever store is behind it.
@@ -608,7 +613,11 @@ export async function buildDeps(
     notes.push(...(await seedDevAccounts(connect, env)));
   }
 
-  return { deps: { router, accounts, connectFlow, revoker, notEnabled }, notes, close };
+  return {
+    deps: { router, accounts, connectFlow, revoker, notEnabled, rateLimiter },
+    notes,
+    close,
+  };
 }
 
 /**
