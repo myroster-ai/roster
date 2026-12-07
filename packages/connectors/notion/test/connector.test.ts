@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { ConnectorRegistry, isIdTokenIdentity, upstreamToolName } from '@roster/connector-sdk';
 import { notionConnector } from '../src/index';
+import { mismatchedWriteArguments, type UpstreamFixture } from '@roster/testkit';
 import fixture from './fixtures/upstream-tools.json';
 
 describe('notion connector definition', () => {
@@ -16,11 +17,7 @@ describe('notion connector definition', () => {
     expect(r.get('notion').displayName).toBe('Notion');
   });
 
-  const upstream = (
-    fixture as {
-      tools: Record<string, { properties: string[]; required: string[]; readOnly: boolean }>;
-    }
-  ).tools;
+  const upstream = (fixture as UpstreamFixture).tools;
 
   it('offers Notion’s tools, notion_-prefixed, less its own AI features', () => {
     const names = notionConnector.tools.map((t) => t.name);
@@ -56,25 +53,8 @@ describe('notion connector definition', () => {
     ]);
   });
 
-  it('treats as a read only what Notion itself labels read-only', () => {
-    // A read runs without approval, on read-only accounts too. So a tool is a
-    // read here only if Notion's own readOnlyHint says so; anything else must
-    // ask. Re-fetch the fixture when Notion changes its tools.
-    const reads = notionConnector.tools.filter((t) => !t.mutates);
-    expect(reads.length).toBeGreaterThan(0);
-    for (const t of reads) expect(upstream[upstreamToolName(t)]?.readOnly, t.name).toBe(true);
-  });
-
   it('declares on each write only arguments Notion takes, and every one it requires', () => {
-    for (const t of notionConnector.tools.filter((x) => x.mutates)) {
-      const s = t.inputSchema as { properties: object; required?: string[] };
-      const theirs = upstream[upstreamToolName(t)]!;
-      for (const p of Object.keys(s.properties)) {
-        expect(theirs.properties, `${t.name}.${p}`).toContain(p);
-      }
-      for (const r of theirs.required)
-        expect(s.required ?? [], `${t.name} requires ${r}`).toContain(r);
-    }
+    expect(mismatchedWriteArguments(notionConnector, fixture)).toEqual([]);
   });
 
   it('marks every write that can delete or overwrite as destructive', () => {

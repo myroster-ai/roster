@@ -24,13 +24,15 @@
  * Optional:
  *   EXPECT=save_issue,save_comment   fail unless every name is present
  *   PREFIX=notion_                   strip when suggesting Roster-facing names
- *   FIXTURE=packages/connectors/x/test/fixtures/upstream-tools.json
+ *   FIXTURE=packages/connectors/x/test/fixtures/upstream-tools.json NAME=Linear
  *                                    also write the connector's test fixture:
  *                                    names, argument names, required arguments
- *                                    and readOnly, no descriptions (CONTRIBUTING)
+ *                                    and readOnly, no descriptions (CONTRIBUTING).
+ *                                    NAME is the provider, for the file's note.
+ *                                    Formatted as `pnpm check` expects.
  *
  * Prints no token and no message content — only tool metadata, which is public
- * API surface. Stores nothing.
+ * API surface. Stores nothing unless FIXTURE is set, and then tool metadata only.
  */
 
 const UPSTREAM = process.env.UPSTREAM;
@@ -41,9 +43,14 @@ const EXPECT = (process.env.EXPECT ?? '')
   .filter(Boolean);
 const PREFIX = process.env.PREFIX ?? '';
 const FIXTURE = process.env.FIXTURE;
+const NAME = process.env.NAME;
 
 if (!UPSTREAM) {
   console.error('Set UPSTREAM to the MCP endpoint, e.g. https://mcp.notion.com/mcp');
+  process.exit(1);
+}
+if (FIXTURE && !NAME) {
+  console.error('Set NAME to the provider (e.g. Linear) with FIXTURE, for the fixture note.');
   process.exit(1);
 }
 
@@ -138,6 +145,7 @@ if (FIXTURE) {
   // The shape every connector's test reads. A tool the provider does not
   // label is recorded as not read-only, so it cannot pass as a read.
   const { writeFileSync } = await import('node:fs');
+  const prettier = await import('prettier');
   const entries = [...tools]
     .sort((a, b) => a.name.localeCompare(b.name))
     .map((t) => [
@@ -150,12 +158,14 @@ if (FIXTURE) {
     ]);
   const note =
     `Tool names, argument names, required arguments and read-only labels ` +
-    `(annotations.readOnlyHint) of ${UPSTREAM}, from its tools/list on ` +
-    `${new Date().toISOString().slice(0, 10)}. Names only: no descriptions, no account data.`;
-  writeFileSync(
-    FIXTURE,
-    JSON.stringify({ _note: note, tools: Object.fromEntries(entries) }, null, 2) + '\n',
-  );
+    `(annotations.readOnlyHint) of ${NAME}'s MCP server (${UPSTREAM.replace(/^https?:\/\//, '')}), ` +
+    `from its tools/list on ${new Date().toISOString().slice(0, 10)}. ` +
+    `Names only: no descriptions, no account data.`;
+  // Formatted with the repo's own settings, so the file passes `pnpm check`
+  // and a refresh shows only what the provider changed.
+  const json = JSON.stringify({ _note: note, tools: Object.fromEntries(entries) }, null, 2);
+  const options = (await prettier.resolveConfig(FIXTURE)) ?? {};
+  writeFileSync(FIXTURE, await prettier.format(json, { ...options, filepath: FIXTURE }));
   console.log(`Fixture written: ${FIXTURE} (${entries.length} tools)`);
 }
 

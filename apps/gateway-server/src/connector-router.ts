@@ -52,6 +52,16 @@ export interface ToolDescriptor {
 }
 
 /**
+ * Whether a tool is a read: only an explicit `mutates: false`. Anything else
+ * is a write everywhere it matters (annotations, argument checks, the gate).
+ * The connector SDK refuses a tool without a boolean, and this is the second
+ * line: whatever got past it is treated as a write.
+ */
+function isRead(spec: ConnectorToolSpec | null | undefined): boolean {
+  return spec?.mutates === false;
+}
+
+/**
  * Hints for a connector tool. Every one reaches an outside app, so all are
  * open-world. A write states whether it can delete or overwrite; a read has
  * nothing to state there.
@@ -60,8 +70,7 @@ export interface ToolDescriptor {
  * default: the safe guess for a client is the cautious one.
  */
 export function connectorToolAnnotations(spec: ConnectorToolSpec): ToolAnnotations {
-  // Only an explicit false is a read: anything else is described as a write.
-  if (spec.mutates === false) return { readOnlyHint: true, openWorldHint: true };
+  if (isRead(spec)) return { readOnlyHint: true, openWorldHint: true };
   return {
     readOnlyHint: false,
     destructiveHint: spec.destructive !== false,
@@ -284,7 +293,7 @@ export class ConnectorRouter {
     const alias = requireString(args, 'account');
     const forwardArgs = { ...args };
     delete forwardArgs.account;
-    if (spec.mutates) {
+    if (!isRead(spec)) {
       refuseUndeclared(spec, forwardArgs);
       refuseMissing(spec, forwardArgs);
     }
@@ -430,9 +439,7 @@ function changedSinceApproval(
  */
 export function isMutating(name: string, spec: ConnectorToolSpec | null): boolean {
   if (name === ROSTER_CALL) return true;
-  // Only an explicit false is a read. The connector SDK refuses a tool without
-  // a boolean, and this is the second line: whatever got past it asks first.
-  return spec?.mutates !== false;
+  return !isRead(spec);
 }
 
 /**

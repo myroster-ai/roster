@@ -21,7 +21,9 @@ always listed under "Changed" or "Removed" with what to do about them.
   treats as a read any tool the provider does not label read-only. Every
   current read matches, except three Cloudflare reads named in the connector
   with their reasons: `cloudflare_get` (Roster builds it to send one GET), and
-  the API-spec and docs searches, which cannot reach an account.
+  the API-spec and docs searches, which cannot reach an account. Gmail's reads,
+  which are Roster's own code, are tested to send only GET, and a bundled
+  connector without one of these checks fails the build.
 
 ## [0.8.0] - 2026-12-07
 

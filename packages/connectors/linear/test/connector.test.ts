@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { ConnectorRegistry, upstreamToolName } from '@roster/connector-sdk';
 import { linearConnector } from '../src/index';
+import { mismatchedWriteArguments } from '@roster/testkit';
 import fixture from './fixtures/upstream-tools.json';
 
 describe('linear connector definition', () => {
@@ -31,45 +32,15 @@ describe('linear connector definition', () => {
     const map = Object.fromEntries(linearConnector.tools.map((t) => [t.name, upstreamToolName(t)]));
     expect(map['linear_list_issues']).toBe('list_issues');
     // Linear's write tools are upserts — `save_issue`, not `create_issue`.
-    // Verified against the live upstream; see scripts/verify-linear-upstream.mjs.
+    // Checked against Linear's recorded tool list in
+    // apps/gateway-server/test/connector-reads.test.ts.
     expect(map['linear_create_issue']).toBe('save_issue');
     // upstream names are un-prefixed
     for (const up of Object.values(map)) expect(up).not.toMatch(/^linear_/);
   });
 
-  const upstream = (
-    fixture as {
-      tools: Record<string, { properties: string[]; required: string[]; readOnly: boolean }>;
-    }
-  ).tools;
-
-  it("maps only to tools on Linear's server", () => {
-    // Linear's live tool list (fixtures/upstream-tools.json). Linear has no
-    // delete for issues, projects, documents or milestones, so Roster cannot
-    // offer one.
-    for (const t of linearConnector.tools) {
-      expect(upstream, t.name).toHaveProperty([upstreamToolName(t)]);
-    }
-  });
-
-  it('treats as a read only what Linear itself labels read-only', () => {
-    // A read runs without approval, on read-only accounts too. So a tool is a
-    // read here only if Linear's own readOnlyHint says so; anything else must
-    // ask. Re-fetch the fixture when Linear changes its tools.
-    const reads = linearConnector.tools.filter((t) => !t.mutates);
-    expect(reads.length).toBeGreaterThan(0);
-    for (const t of reads) expect(upstream[upstreamToolName(t)]?.readOnly, t.name).toBe(true);
-  });
-
   it('declares on each write only arguments Linear takes, and every one it requires', () => {
-    for (const t of linearConnector.tools.filter((x) => x.mutates)) {
-      const s = t.inputSchema as { properties: object; required?: string[] };
-      const theirs = upstream[upstreamToolName(t)]!;
-      for (const key of Object.keys(s.properties))
-        expect(theirs.properties, `${t.name}.${key}`).toContain(key);
-      for (const key of theirs.required)
-        expect(s.required ?? [], `${t.name} requires ${key}`).toContain(key);
-    }
+    expect(mismatchedWriteArguments(linearConnector, fixture)).toEqual([]);
   });
 
   it('makes every change to something that exists name it, and every delete destructive', () => {

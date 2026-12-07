@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { ConnectorRegistry, isIdTokenIdentity, upstreamToolName } from '@roster/connector-sdk';
 import { clickupConnector } from '../src/index';
+import { mismatchedWriteArguments, type UpstreamFixture } from '@roster/testkit';
 import fixture from './fixtures/upstream-tools.json';
 
 describe('clickup connector definition', () => {
@@ -19,11 +20,7 @@ describe('clickup connector definition', () => {
     expect(r.get('clickup').displayName).toBe('ClickUp');
   });
 
-  const upstream = (
-    fixture as {
-      tools: Record<string, { properties: string[]; required: string[]; readOnly: boolean }>;
-    }
-  ).tools;
+  const upstream = (fixture as UpstreamFixture).tools;
 
   it('offers ClickUp’s tools under ClickUp’s own names, less the ones left out on purpose', () => {
     const names = clickupConnector.tools.map((t) => t.name);
@@ -50,24 +47,8 @@ describe('clickup connector definition', () => {
     ]);
   });
 
-  it('treats as a read only what ClickUp itself labels read-only', () => {
-    // A read runs without approval, on read-only accounts too. So a tool is a
-    // read here only if ClickUp's own readOnlyHint says so; anything else must
-    // ask. Re-fetch the fixture when ClickUp changes its tools.
-    const reads = clickupConnector.tools.filter((t) => !t.mutates);
-    expect(reads.length).toBeGreaterThan(0);
-    for (const t of reads) expect(upstream[upstreamToolName(t)]?.readOnly, t.name).toBe(true);
-  });
-
   it('declares on each write only arguments ClickUp takes, and every one it requires', () => {
-    for (const t of clickupConnector.tools.filter((x) => x.mutates)) {
-      const s = t.inputSchema as { properties: object; required?: string[] };
-      const theirs = upstream[t.name]!;
-      for (const p of Object.keys(s.properties))
-        expect(theirs.properties, `${t.name}.${p}`).toContain(p);
-      for (const r of theirs.required)
-        expect(s.required ?? [], `${t.name} requires ${r}`).toContain(r);
-    }
+    expect(mismatchedWriteArguments(clickupConnector, fixture)).toEqual([]);
   });
 
   it('never forwards a credential for ClickUp to send elsewhere', () => {

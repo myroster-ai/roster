@@ -6,6 +6,7 @@ import {
   upstreamToolName,
 } from '@roster/connector-sdk';
 import { craftConnector } from '../src/index';
+import { mismatchedWriteArguments } from '@roster/testkit';
 import fixture from './fixtures/upstream-tools.json';
 
 describe('craft connector definition', () => {
@@ -31,12 +32,8 @@ describe('craft connector definition', () => {
     expect(byName).toEqual({ craft_read: false, craft_write: true });
   });
 
-  it('maps only to tools on Craft’s server, and reads only what Craft labels read-only', () => {
-    const upstream = (fixture as { tools: Record<string, { readOnly: boolean }> }).tools;
-    for (const t of craftConnector.tools) {
-      expect(upstream, t.name).toHaveProperty([upstreamToolName(t)]);
-      if (!t.mutates) expect(upstream[upstreamToolName(t)]?.readOnly, t.name).toBe(true);
-    }
+  it('declares on its write only arguments Craft takes, and every one it requires', () => {
+    expect(mismatchedWriteArguments(craftConnector, fixture)).toEqual([]);
   });
 
   it('takes exactly one command string, and no account param', () => {

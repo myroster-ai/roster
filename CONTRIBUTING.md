@@ -146,15 +146,20 @@ break.
   not compile: a read runs without approval, on read-only accounts too.
 - Save the provider's tool list as `test/fixtures/upstream-tools.json`: tool
   names, argument names, required arguments and `readOnly`, no descriptions.
-  `FIXTURE=<path>` on `scripts/introspect-upstream.mjs` writes it. The
-  connector's test checks every Roster tool against it (see
-  `packages/connectors/linear`). Refresh it when the provider changes its tools.
-- A read that Roster builds itself rather than forwarding the provider's own
-  tool (Gmail's adapter, `cloudflare_get`) has no provider label to check. Its
-  own tests must show it cannot change anything: for example, that it only ever
-  sends a GET. A read the provider does not label read-only but that cannot
-  change anything is an exception: name it in the connector with the reason,
-  as `READS_CLOUDFLARE_DOES_NOT_LABEL` does, and test the list.
+  `FIXTURE=<path> NAME=<provider>` on `scripts/introspect-upstream.mjs` writes
+  it. Refresh it when the provider changes its tools.
+  `apps/gateway-server/test/connector-reads.test.ts` checks every bundled
+  connector against its fixture: each tool must exist on the provider's server,
+  and each read must carry the provider's read-only label. In the connector's
+  own test, check the writes' arguments with `mismatchedWriteArguments` from
+  `@roster/testkit`.
+- A read the provider does not label read-only but that cannot change anything
+  (Cloudflare's docs search, or `cloudflare_get`, which Roster builds to send
+  one GET) is an exception: name it in the connector with the reason, as
+  `READS_CLOUDFLARE_DOES_NOT_LABEL` does, and add the list to `EXCEPTIONS` in
+  that test. A connector whose reads are all Roster's own code (Gmail's
+  adapter) has no labels to check: add a test that every read sends only GET,
+  and name it in that test's `OWN_READS_TEST`.
 - If the provider's tokens have a shape Roster's redaction does not already
   catch, declare the pattern in the connector and add a redaction test. Look at
   `packages/connectors/gmail` for an example.

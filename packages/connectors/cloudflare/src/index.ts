@@ -51,10 +51,11 @@ const accountIdProp = {
 
 /**
  * The reads Cloudflare does not label read-only, and why each cannot change
- * anything. Every other connector's reads are labelled read-only by their
- * provider; these three are the deliberate exceptions. The connector test
- * fails if a read outside this list lacks Cloudflare's label, or if Cloudflare
- * starts labelling one of these read-only (then it no longer needs to be here).
+ * anything. Every other read that forwards a provider's tool carries that
+ * provider's read-only label; these three are the deliberate exceptions.
+ * apps/gateway-server/test/connector-reads.test.ts fails if a read outside
+ * this list lacks Cloudflare's label, or if Cloudflare starts labelling one of
+ * these read-only (then it no longer needs to be here).
  */
 export const READS_CLOUDFLARE_DOES_NOT_LABEL: Readonly<Record<string, string>> = {
   cloudflare_get:
