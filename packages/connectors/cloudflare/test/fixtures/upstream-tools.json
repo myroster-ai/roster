@@ -1,0 +1,51 @@
+{
+  "_note": "Tool names, argument names, required arguments and read-only labels (annotations.readOnlyHint) of Cloudflare's MCP server (mcp.cloudflare.com/mcp), from its tools/list on 2026-12-07. Names only: no descriptions, no account data.",
+  "tools": {
+    "d1_studio": {
+      "properties": ["account_id", "database_id", "sql", "steps", "title"],
+      "required": ["database_id"],
+      "readOnly": true
+    },
+    "docs": {
+      "properties": ["query"],
+      "required": ["query"],
+      "readOnly": false
+    },
+    "execute": {
+      "properties": ["account_id", "code", "truncate"],
+      "required": ["code"],
+      "readOnly": false
+    },
+    "search": {
+      "properties": ["code", "truncate"],
+      "required": ["code"],
+      "readOnly": false
+    },
+    "submit_feedback": {
+      "properties": [
+        "actual",
+        "expected",
+        "impact",
+        "intent",
+        "message",
+        "other_type",
+        "product",
+        "task",
+        "tool",
+        "type"
+      ],
+      "required": ["impact", "message", "type"],
+      "readOnly": false
+    },
+    "usage_alert": {
+      "properties": ["account_id", "as_of", "limit", "metric"],
+      "required": ["metric"],
+      "readOnly": true
+    },
+    "whoami": {
+      "properties": [],
+      "required": [],
+      "readOnly": true
+    }
+  }
+}

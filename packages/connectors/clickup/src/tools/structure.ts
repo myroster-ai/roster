@@ -16,6 +16,7 @@ export const structureTools: ConnectorToolSpec[] = [
       cursor: { type: 'string', description: 'next_cursor from the previous answer.' },
       workspace_id: workspaceId,
     }),
+    mutates: false,
   },
   {
     name: 'clickup_get_list',
@@ -25,6 +26,7 @@ export const structureTools: ConnectorToolSpec[] = [
       list_name: { type: 'string', description: 'List name, as shown in ClickUp.' },
       workspace_id: workspaceId,
     }),
+    mutates: false,
   },
   {
     name: 'clickup_get_folder',
@@ -48,6 +50,7 @@ export const structureTools: ConnectorToolSpec[] = [
       },
       workspace_id: workspaceId,
     }),
+    mutates: false,
   },
   {
     name: 'clickup_get_list_location',
@@ -68,6 +71,7 @@ export const structureTools: ConnectorToolSpec[] = [
       },
       ['list_id'],
     ),
+    mutates: false,
   },
   {
     name: 'clickup_get_custom_fields',
@@ -95,6 +99,7 @@ export const structureTools: ConnectorToolSpec[] = [
       },
       workspace_id: workspaceId,
     }),
+    mutates: false,
   },
   {
     name: 'clickup_create_folder',

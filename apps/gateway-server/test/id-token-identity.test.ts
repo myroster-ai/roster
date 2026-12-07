@@ -62,7 +62,9 @@ const oidcConnector = defineConnector({
       label: c.name ?? undefined,
     }),
   },
-  tools: [{ name: 'oidcish_list', description: 'list', inputSchema: { type: 'object' } }],
+  tools: [
+    { name: 'oidcish_list', description: 'list', inputSchema: { type: 'object' }, mutates: false },
+  ],
 });
 
 interface MintOptions {

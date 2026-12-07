@@ -24,9 +24,15 @@
  * Optional:
  *   EXPECT=save_issue,save_comment   fail unless every name is present
  *   PREFIX=notion_                   strip when suggesting Roster-facing names
+ *   FIXTURE=packages/connectors/x/test/fixtures/upstream-tools.json NAME=Linear
+ *                                    also write the connector's test fixture:
+ *                                    names, argument names, required arguments
+ *                                    and readOnly, no descriptions (CONTRIBUTING).
+ *                                    NAME is the provider, for the file's note.
+ *                                    Formatted as `pnpm check` expects.
  *
  * Prints no token and no message content — only tool metadata, which is public
- * API surface. Stores nothing.
+ * API surface. Stores nothing unless FIXTURE is set, and then tool metadata only.
  */
 
 const UPSTREAM = process.env.UPSTREAM;
@@ -36,9 +42,15 @@ const EXPECT = (process.env.EXPECT ?? '')
   .map((s) => s.trim())
   .filter(Boolean);
 const PREFIX = process.env.PREFIX ?? '';
+const FIXTURE = process.env.FIXTURE;
+const NAME = process.env.NAME;
 
 if (!UPSTREAM) {
   console.error('Set UPSTREAM to the MCP endpoint, e.g. https://mcp.notion.com/mcp');
+  process.exit(1);
+}
+if (FIXTURE && !NAME) {
+  console.error('Set NAME to the provider (e.g. Linear) with FIXTURE, for the fixture note.');
   process.exit(1);
 }
 
@@ -122,10 +134,39 @@ await notify('notifications/initialized', undefined, sessionId);
 
 const listed = await rpc('tools/list', {}, sessionId);
 const tools = listed.json?.result?.tools ?? [];
+
 if (tools.length === 0) {
   console.log('[FAIL] the server returned no tools.');
   console.log(listed.raw.slice(0, 400));
   process.exit(1);
+}
+
+if (FIXTURE) {
+  // The shape every connector's test reads. A tool the provider does not
+  // label is recorded as not read-only, so it cannot pass as a read.
+  const { writeFileSync } = await import('node:fs');
+  const prettier = await import('prettier');
+  const entries = [...tools]
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((t) => [
+      t.name,
+      {
+        properties: Object.keys(t.inputSchema?.properties ?? {}).sort(),
+        required: [...(t.inputSchema?.required ?? [])].sort(),
+        readOnly: t.annotations?.readOnlyHint === true,
+      },
+    ]);
+  const note =
+    `Tool names, argument names, required arguments and read-only labels ` +
+    `(annotations.readOnlyHint) of ${NAME}'s MCP server (${UPSTREAM.replace(/^https?:\/\//, '')}), ` +
+    `from its tools/list on ${new Date().toISOString().slice(0, 10)}. ` +
+    `Names only: no descriptions, no account data.`;
+  // Formatted with the repo's own settings, so the file passes `pnpm check`
+  // and a refresh shows only what the provider changed.
+  const json = JSON.stringify({ _note: note, tools: Object.fromEntries(entries) }, null, 2);
+  const options = (await prettier.resolveConfig(FIXTURE)) ?? {};
+  writeFileSync(FIXTURE, await prettier.format(json, { ...options, filepath: FIXTURE }));
+  console.log(`Fixture written: ${FIXTURE} (${entries.length} tools)`);
 }
 
 console.log(`--- ${tools.length} TOOLS ---\n`);
@@ -165,12 +206,13 @@ if (EXPECT.length) {
 // A starting point, not an answer. Roster exposes a CURATED subset — the whole
 // surface is what the escape hatch is for — and `mutates` still has to be
 // decided per tool, because a wrong `false` there silently bypasses the write
-// gate. Annotations seed it where the provider supplies them.
+// gate. It is required: the draft says false only where the provider labels
+// the tool read-only, and true everywhere else.
 console.log(`\n--- DRAFT connector tools (curate before use) ---\n`);
 for (const t of tools) {
   const a = t.annotations ?? {};
   const rosterName = PREFIX && t.name.startsWith(PREFIX) ? t.name.slice(PREFIX.length) : t.name;
-  const mutates = a.readOnlyHint === true ? '' : '\n    mutates: true,';
+  const mutates = `\n    mutates: ${a.readOnlyHint === true ? 'false' : 'true'},`;
   console.log(`  {
     name: ${JSON.stringify(rosterName)},
     upstreamName: ${JSON.stringify(t.name)},

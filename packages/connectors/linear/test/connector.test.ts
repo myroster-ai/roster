@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { ConnectorRegistry, upstreamToolName } from '@roster/connector-sdk';
 import { linearConnector } from '../src/index';
+import { mismatchedWriteArguments } from '@roster/testkit';
+import fixture from './fixtures/upstream-tools.json';
 
 describe('linear connector definition', () => {
   it('is a valid HTTP-injectable connector', () => {
@@ -30,52 +32,15 @@ describe('linear connector definition', () => {
     const map = Object.fromEntries(linearConnector.tools.map((t) => [t.name, upstreamToolName(t)]));
     expect(map['linear_list_issues']).toBe('list_issues');
     // Linear's write tools are upserts — `save_issue`, not `create_issue`.
-    // Verified against the live upstream; see scripts/verify-linear-upstream.mjs.
+    // Checked against Linear's recorded tool list in
+    // apps/gateway-server/test/connector-reads.test.ts.
     expect(map['linear_create_issue']).toBe('save_issue');
     // upstream names are un-prefixed
     for (const up of Object.values(map)) expect(up).not.toMatch(/^linear_/);
   });
 
-  it("maps only to tools on Linear's server", () => {
-    // Linear's live tool list, checked 2026-12-04. Linear has no delete for
-    // issues, projects, documents or milestones, so Roster cannot offer one.
-    const upstream = new Set([
-      'list_issues',
-      'get_issue',
-      'list_teams',
-      'list_projects',
-      'list_issue_statuses',
-      'list_documents',
-      'get_document',
-      'get_status_updates',
-      'get_project',
-      'list_milestones',
-      'get_milestone',
-      'list_cycles',
-      'list_issue_labels',
-      'list_users',
-      'list_comments',
-      'list_initiatives',
-      'get_initiative',
-      'list_project_labels',
-      'list_templates',
-      'get_template',
-      'get_attachment',
-      'save_issue',
-      'save_comment',
-      'delete_comment',
-      'save_status_update',
-      'delete_status_update',
-      'save_document',
-      'save_milestone',
-      'save_project',
-      'save_issue_label',
-      'save_initiative',
-      'delete_attachment',
-    ]);
-    for (const t of linearConnector.tools) {
-      expect(upstream.has(upstreamToolName(t)), t.name).toBe(true);
-    }
+  it('declares on each write only arguments Linear takes, and every one it requires', () => {
+    expect(mismatchedWriteArguments(linearConnector, fixture)).toEqual([]);
   });
 
   it('makes every change to something that exists name it, and every delete destructive', () => {

@@ -12,7 +12,7 @@ import { describe, expect, it } from 'vitest';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { BUNDLED_CONNECTORS } from '../src/bundled-connectors';
-import { connectorToolAnnotations } from '../src/connector-router';
+import { connectorToolAnnotations, isMutating } from '../src/connector-router';
 import { introspectionTools, createIntrospectionServer } from '../src/stdio';
 
 /** Every tool that can delete or overwrite something. Decided per tool. */
@@ -121,6 +121,18 @@ describe('tool annotations', () => {
     const spec = { name: 'x_write', description: '', inputSchema: {}, mutates: true };
     expect(connectorToolAnnotations(spec).destructiveHint).toBe(true);
     expect(connectorToolAnnotations({ ...spec, destructive: false }).destructiveHint).toBe(false);
+  });
+
+  it('describe as a read only a tool that says so, and anything else as a write', () => {
+    const base = { name: 'x', description: '', inputSchema: {} };
+    expect(connectorToolAnnotations({ ...base, mutates: false }).readOnlyHint).toBe(true);
+    // Not possible through the SDK (it refuses), but if it ever happened, the
+    // client is told it writes rather than that it is safe.
+    const unsaid = base as unknown as Parameters<typeof connectorToolAnnotations>[0];
+    expect(connectorToolAnnotations(unsaid).readOnlyHint).toBe(false);
+    // And the gate asks first.
+    expect(isMutating('x', unsaid)).toBe(true);
+    expect(isMutating('x', { ...base, mutates: false })).toBe(false);
   });
 
   it('leave destructiveHint off read-only tools, where it means nothing', () => {

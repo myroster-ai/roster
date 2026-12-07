@@ -19,6 +19,7 @@ export const tasksTools: ConnectorToolSpec[] = [
       cursor: { type: 'string', description: 'next_cursor from the previous answer.' },
       workspace_id: workspaceId,
     }),
+    mutates: false,
   },
   {
     name: 'clickup_filter_tasks',
@@ -37,6 +38,7 @@ export const tasksTools: ConnectorToolSpec[] = [
       page: { type: 'number', description: 'next_page from the previous answer.' },
       workspace_id: workspaceId,
     }),
+    mutates: false,
   },
   {
     name: 'clickup_get_task',
@@ -51,6 +53,7 @@ export const tasksTools: ConnectorToolSpec[] = [
       },
       ['task_id'],
     ),
+    mutates: false,
   },
   {
     name: 'clickup_create_task',
@@ -413,6 +416,7 @@ export const tasksTools: ConnectorToolSpec[] = [
       },
       ['task_id', 'attachment_id'],
     ),
+    mutates: false,
   },
   {
     name: 'clickup_get_task_time_in_status',
@@ -427,6 +431,7 @@ export const tasksTools: ConnectorToolSpec[] = [
       },
       ['task_id'],
     ),
+    mutates: false,
   },
   {
     name: 'clickup_get_bulk_tasks_time_in_status',
@@ -446,5 +451,6 @@ export const tasksTools: ConnectorToolSpec[] = [
       },
       ['task_ids'],
     ),
+    mutates: false,
   },
 ];

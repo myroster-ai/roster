@@ -1,13 +1,15 @@
 {
-  "_note": "Tool names, argument names and required arguments of Notion's MCP server (mcp.notion.com/mcp), from its tools/list on 2026-12-04. Names only: no descriptions, no account data.",
+  "_note": "Tool names, argument names, required arguments and read-only labels (annotations.readOnlyHint) of Notion's MCP server (mcp.notion.com/mcp), from its tools/list on 2026-12-04. Names only: no descriptions, no account data.",
   "tools": {
     "notion-calendar-cancel-events": {
       "properties": ["events", "instructions_version", "skill"],
-      "required": ["events"]
+      "required": ["events"],
+      "readOnly": false
     },
     "notion-calendar-create-events": {
       "properties": ["events", "instructions_version", "skill", "timeZone"],
-      "required": ["events", "timeZone"]
+      "required": ["events", "timeZone"],
+      "readOnly": false
     },
     "notion-calendar-list-calendar-resources": {
       "properties": [
@@ -20,15 +22,18 @@
         "timeSlots",
         "timeZone"
       ],
-      "required": ["minCapacity", "timeSlots", "timeZone"]
+      "required": ["minCapacity", "timeSlots", "timeZone"],
+      "readOnly": true
     },
     "notion-calendar-list-calendars": {
       "properties": ["instructions_version", "onlyAccountEmails", "skill"],
-      "required": []
+      "required": [],
+      "readOnly": true
     },
     "notion-calendar-list-contacts": {
       "properties": ["instructions_version", "queries", "skill"],
-      "required": []
+      "required": [],
+      "readOnly": true
     },
     "notion-calendar-list-coworkers-events": {
       "properties": [
@@ -39,7 +44,8 @@
         "timeMin",
         "timeZone"
       ],
-      "required": ["coworkerEmails", "timeMax", "timeMin", "timeZone"]
+      "required": ["coworkerEmails", "timeMax", "timeMin", "timeZone"],
+      "readOnly": true
     },
     "notion-calendar-list-events": {
       "properties": [
@@ -50,19 +56,23 @@
         "timeMin",
         "timeZone"
       ],
-      "required": ["timeMax", "timeMin", "timeZone"]
+      "required": ["timeMax", "timeMin", "timeZone"],
+      "readOnly": true
     },
     "notion-calendar-update-events": {
       "properties": ["instructions_version", "skill", "timeZone", "updates"],
-      "required": ["timeZone", "updates"]
+      "required": ["timeZone", "updates"],
+      "readOnly": false
     },
     "notion-complete-mcp-setup": {
       "properties": ["completed_setup", "instructions_version", "skill"],
-      "required": ["completed_setup"]
+      "required": ["completed_setup"],
+      "readOnly": false
     },
     "notion-convert-page-to-skill": {
       "properties": ["instructions_version", "page_url", "skill"],
-      "required": ["page_url"]
+      "required": ["page_url"],
+      "readOnly": false
     },
     "notion-convert-to-meetings-database": {
       "properties": [
@@ -72,7 +82,8 @@
         "instructions_version",
         "skill"
       ],
-      "required": ["databaseUrl"]
+      "required": ["databaseUrl"],
+      "readOnly": false
     },
     "notion-create-attachment": {
       "properties": [
@@ -84,7 +95,8 @@
         "source_file_id",
         "source_url"
       ],
-      "required": []
+      "required": [],
+      "readOnly": false
     },
     "notion-create-comment": {
       "properties": [
@@ -97,7 +109,8 @@
         "selection_with_ellipsis",
         "skill"
       ],
-      "required": ["page_id"]
+      "required": ["page_id"],
+      "readOnly": false
     },
     "notion-create-database": {
       "properties": [
@@ -110,15 +123,18 @@
         "skill",
         "title"
       ],
-      "required": []
+      "required": [],
+      "readOnly": false
     },
     "notion-create-file-upload": {
       "properties": ["content_type", "filename", "instructions_version", "skill"],
-      "required": ["filename"]
+      "required": ["filename"],
+      "readOnly": false
     },
     "notion-create-folder": {
       "properties": ["instructions_version", "parent", "skill", "title"],
-      "required": ["parent", "title"]
+      "required": ["parent", "title"],
+      "readOnly": false
     },
     "notion-create-meeting-note": {
       "properties": [
@@ -129,7 +145,8 @@
         "skill",
         "title"
       ],
-      "required": []
+      "required": [],
+      "readOnly": false
     },
     "notion-create-pages": {
       "properties": [
@@ -141,7 +158,8 @@
         "position",
         "skill"
       ],
-      "required": ["pages"]
+      "required": ["pages"],
+      "readOnly": false
     },
     "notion-create-suggested-edit": {
       "properties": [
@@ -154,7 +172,8 @@
         "property_name",
         "skill"
       ],
-      "required": ["new_text", "old_text", "page_id"]
+      "required": ["new_text", "old_text", "page_id"],
+      "readOnly": false
     },
     "notion-create-view": {
       "properties": [
@@ -169,31 +188,38 @@
         "skill",
         "type"
       ],
-      "required": ["data_source_id", "name", "type"]
+      "required": ["data_source_id", "name", "type"],
+      "readOnly": false
     },
     "notion-delete-comment": {
       "properties": ["comment_id", "instructions_version", "skill"],
-      "required": ["comment_id"]
+      "required": ["comment_id"],
+      "readOnly": false
     },
     "notion-delete-databases": {
       "properties": ["database_ids", "instructions_version", "skill", "user_confirmed"],
-      "required": ["database_ids"]
+      "required": ["database_ids"],
+      "readOnly": false
     },
     "notion-delete-pages": {
       "properties": ["instructions_version", "page_ids", "skill", "user_confirmed"],
-      "required": ["page_ids"]
+      "required": ["page_ids"],
+      "readOnly": false
     },
     "notion-download-attachment": {
       "properties": ["file_upload_id", "instructions_version", "skill"],
-      "required": ["file_upload_id"]
+      "required": ["file_upload_id"],
+      "readOnly": true
     },
     "notion-download-skill": {
       "properties": ["id", "instructions_version", "skill"],
-      "required": ["id"]
+      "required": ["id"],
+      "readOnly": true
     },
     "notion-duplicate-page": {
       "properties": ["instructions_version", "page_id", "skill"],
-      "required": ["page_id"]
+      "required": ["page_id"],
+      "readOnly": false
     },
     "notion-fetch": {
       "properties": [
@@ -204,11 +230,13 @@
         "instructions_version",
         "skill"
       ],
-      "required": ["id"]
+      "required": ["id"],
+      "readOnly": true
     },
     "notion-get-async-task": {
       "properties": ["instructions_version", "skill", "task_id"],
-      "required": ["task_id"]
+      "required": ["task_id"],
+      "readOnly": true
     },
     "notion-get-comments": {
       "properties": [
@@ -219,47 +247,58 @@
         "page_id",
         "skill"
       ],
-      "required": ["page_id"]
+      "required": ["page_id"],
+      "readOnly": true
     },
     "notion-get-enabled-skills": {
       "properties": ["instructions_version", "skill"],
-      "required": []
+      "required": [],
+      "readOnly": true
     },
     "notion-get-file-download-urls": {
       "properties": ["instructions_version", "references", "skill"],
-      "required": ["references"]
+      "required": ["references"],
+      "readOnly": true
     },
     "notion-get-groups": {
       "properties": ["instructions_version", "query", "skill"],
-      "required": []
+      "required": [],
+      "readOnly": true
     },
     "notion-get-self": {
       "properties": ["instructions_version", "skill"],
-      "required": []
+      "required": [],
+      "readOnly": true
     },
     "notion-get-session-status": {
       "properties": ["instructions_version", "session_url", "skill"],
-      "required": ["session_url"]
+      "required": ["session_url"],
+      "readOnly": true
     },
     "notion-get-setup-guide": {
       "properties": ["guide_name", "instructions_version", "skill"],
-      "required": []
+      "required": [],
+      "readOnly": true
     },
     "notion-get-sidebar-tabs": {
       "properties": ["instructions_version", "skill"],
-      "required": []
+      "required": [],
+      "readOnly": true
     },
     "notion-get-suggested-edit": {
       "properties": ["instructions_version", "skill", "suggested_edit_url"],
-      "required": ["suggested_edit_url"]
+      "required": ["suggested_edit_url"],
+      "readOnly": true
     },
     "notion-get-teams": {
       "properties": ["instructions_version", "query", "skill"],
-      "required": []
+      "required": [],
+      "readOnly": true
     },
     "notion-get-tool-access": {
       "properties": ["instructions_version", "skill", "tool_names"],
-      "required": []
+      "required": [],
+      "readOnly": true
     },
     "notion-get-users": {
       "properties": [
@@ -270,7 +309,8 @@
         "start_cursor",
         "user_id"
       ],
-      "required": []
+      "required": [],
+      "readOnly": true
     },
     "notion-get-version-changes": {
       "properties": [
@@ -282,27 +322,33 @@
         "sources",
         "start_time"
       ],
-      "required": ["page"]
+      "required": ["page"],
+      "readOnly": true
     },
     "notion-link-meeting-note-to-calendar-event": {
       "properties": ["calendarEvent", "instructions_version", "meetingNote", "skill"],
-      "required": ["calendarEvent", "meetingNote"]
+      "required": ["calendarEvent", "meetingNote"],
+      "readOnly": false
     },
     "notion-list-favorite-pages": {
       "properties": ["cursor", "instructions_version", "limit", "skill"],
-      "required": []
+      "required": [],
+      "readOnly": true
     },
     "notion-list-page-backlinks": {
       "properties": ["cursor", "instructions_version", "page_id", "page_size", "skill", "types"],
-      "required": ["page_id"]
+      "required": ["page_id"],
+      "readOnly": true
     },
     "notion-list-private-pages": {
       "properties": ["cursor", "instructions_version", "limit", "skill"],
-      "required": []
+      "required": [],
+      "readOnly": true
     },
     "notion-list-recent-pages": {
       "properties": ["cursor", "instructions_version", "limit", "skill"],
-      "required": []
+      "required": [],
+      "readOnly": true
     },
     "notion-list-session-events": {
       "properties": [
@@ -313,15 +359,18 @@
         "session_url",
         "skill"
       ],
-      "required": ["count", "session_url"]
+      "required": ["count", "session_url"],
+      "readOnly": true
     },
     "notion-list-shared-pages": {
       "properties": ["cursor", "instructions_version", "limit", "skill"],
-      "required": []
+      "required": [],
+      "readOnly": true
     },
     "notion-memory-search": {
       "properties": ["instructions_version", "limit", "query", "skill"],
-      "required": ["query"]
+      "required": ["query"],
+      "readOnly": true
     },
     "notion-move-pages": {
       "properties": [
@@ -331,15 +380,18 @@
         "page_or_database_ids",
         "skill"
       ],
-      "required": ["new_parent", "page_or_database_ids"]
+      "required": ["new_parent", "page_or_database_ids"],
+      "readOnly": false
     },
     "notion-query-data-sources": {
       "properties": ["data", "instructions_version", "skill"],
-      "required": ["data"]
+      "required": ["data"],
+      "readOnly": true
     },
     "notion-query-meeting-notes": {
       "properties": ["filter", "instructions_version", "skill"],
-      "required": []
+      "required": [],
+      "readOnly": true
     },
     "notion-query-multiple-data-sources": {
       "properties": [
@@ -350,7 +402,8 @@
         "query",
         "skill"
       ],
-      "required": ["data_source_urls", "query"]
+      "required": ["data_source_urls", "query"],
+      "readOnly": true
     },
     "notion-query-sessions": {
       "properties": [
@@ -362,19 +415,23 @@
         "sorts",
         "start_cursor"
       ],
-      "required": []
+      "required": [],
+      "readOnly": true
     },
     "notion-read-session-event": {
       "properties": ["instructions_version", "sequence", "session_url", "skill"],
-      "required": ["sequence", "session_url"]
+      "required": ["sequence", "session_url"],
+      "readOnly": true
     },
     "notion-resolve-suggested-edit": {
       "properties": ["action", "instructions_version", "skill", "suggested_edit_url"],
-      "required": ["action", "suggested_edit_url"]
+      "required": ["action", "suggested_edit_url"],
+      "readOnly": false
     },
     "notion-restore-pages": {
       "properties": ["instructions_version", "page_ids", "skill"],
-      "required": ["page_ids"]
+      "required": ["page_ids"],
+      "readOnly": false
     },
     "notion-restore-version": {
       "properties": [
@@ -386,7 +443,8 @@
         "time",
         "user_confirmed"
       ],
-      "required": ["page", "time"]
+      "required": ["page", "time"],
+      "readOnly": false
     },
     "notion-search": {
       "properties": [
@@ -402,39 +460,48 @@
         "sort",
         "teamspace_id"
       ],
-      "required": ["query"]
+      "required": ["query"],
+      "readOnly": true
     },
     "notion-search-agents": {
       "properties": ["cursor", "instructions_version", "limit", "query", "scope", "skill"],
-      "required": ["scope"]
+      "required": ["scope"],
+      "readOnly": true
     },
     "notion-search-sessions": {
       "properties": ["instructions_version", "lookback", "question", "skill"],
-      "required": ["question"]
+      "required": ["question"],
+      "readOnly": true
     },
     "notion-send-message-to-session": {
       "properties": ["instructions_version", "message", "session_url", "skill"],
-      "required": ["message", "session_url"]
+      "required": ["message", "session_url"],
+      "readOnly": false
     },
     "notion-set-comment-reaction": {
       "properties": ["comment_id", "emoji", "instructions_version", "reacted", "skill"],
-      "required": ["comment_id", "emoji", "reacted"]
+      "required": ["comment_id", "emoji", "reacted"],
+      "readOnly": false
     },
     "notion-set-discussion-resolved": {
       "properties": ["discussion_id", "instructions_version", "resolved", "skill"],
-      "required": ["discussion_id", "resolved"]
+      "required": ["discussion_id", "resolved"],
+      "readOnly": false
     },
     "notion-spawn-session": {
       "properties": ["agent_url", "initial_message", "instructions_version", "skill"],
-      "required": ["agent_url", "initial_message"]
+      "required": ["agent_url", "initial_message"],
+      "readOnly": false
     },
     "notion-stop-session": {
       "properties": ["instructions_version", "session_url", "skill"],
-      "required": ["session_url"]
+      "required": ["session_url"],
+      "readOnly": false
     },
     "notion-update-comment": {
       "properties": ["comment_id", "instructions_version", "markdown", "skill"],
-      "required": ["comment_id", "markdown"]
+      "required": ["comment_id", "markdown"],
+      "readOnly": false
     },
     "notion-update-data-source": {
       "properties": [
@@ -448,7 +515,8 @@
         "statements",
         "title"
       ],
-      "required": ["data_source_id"]
+      "required": ["data_source_id"],
+      "readOnly": false
     },
     "notion-update-folder": {
       "properties": [
@@ -460,7 +528,8 @@
         "skill",
         "title"
       ],
-      "required": ["command", "folder_id"]
+      "required": ["command", "folder_id"],
+      "readOnly": false
     },
     "notion-update-page": {
       "properties": [
@@ -484,23 +553,28 @@
         "verification_expiry_days",
         "verification_status"
       ],
-      "required": ["command", "page_id"]
+      "required": ["command", "page_id"],
+      "readOnly": false
     },
     "notion-update-page-favorites": {
       "properties": ["favorited", "instructions_version", "page_urls", "position", "skill"],
-      "required": ["favorited", "page_urls"]
+      "required": ["favorited", "page_urls"],
+      "readOnly": false
     },
     "notion-update-sidebar-tabs": {
       "properties": ["instructions_version", "skill", "tabs"],
-      "required": ["tabs"]
+      "required": ["tabs"],
+      "readOnly": false
     },
     "notion-update-skill-settings": {
       "properties": ["instructions_version", "settings", "skill", "skill_url"],
-      "required": ["settings", "skill_url"]
+      "required": ["settings", "skill_url"],
+      "readOnly": false
     },
     "notion-update-view": {
       "properties": ["configure", "instructions_version", "name", "skill", "view_id"],
-      "required": ["view_id"]
+      "required": ["view_id"],
+      "readOnly": false
     },
     "notion-upload-skill": {
       "properties": [
@@ -512,15 +586,18 @@
         "skill",
         "upload_token"
       ],
-      "required": ["action", "page_id"]
+      "required": ["action", "page_id"],
+      "readOnly": false
     },
     "notion-view-version": {
       "properties": ["cursor", "instructions_version", "page", "skill", "time"],
-      "required": ["page", "time"]
+      "required": ["page", "time"],
+      "readOnly": true
     },
     "notion-wait-session": {
       "properties": ["instructions_version", "seconds", "session_url", "skill"],
-      "required": ["seconds", "session_url"]
+      "required": ["seconds", "session_url"],
+      "readOnly": true
     }
   }
 }

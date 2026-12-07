@@ -1,21 +1,25 @@
 {
-  "_note": "Tool names, argument names and required arguments of ClickUp's MCP server (mcp.clickup.com/mcp), from its tools/list on 2026-12-03. Names only: no descriptions, no account data.",
+  "_note": "Tool names, argument names, required arguments and read-only labels (annotations.readOnlyHint) of ClickUp's MCP server (mcp.clickup.com/mcp), from its tools/list on 2026-12-03. Names only: no descriptions, no account data.",
   "tools": {
     "clickup_add_tag_to_task": {
       "properties": ["tag_name", "task_id", "workspace_id"],
-      "required": ["tag_name", "task_id"]
+      "required": ["tag_name", "task_id"],
+      "readOnly": false
     },
     "clickup_add_task_dependency": {
       "properties": ["depends_on", "task_id", "type", "workspace_id"],
-      "required": ["depends_on", "task_id", "type"]
+      "required": ["depends_on", "task_id", "type"],
+      "readOnly": false
     },
     "clickup_add_task_link": {
       "properties": ["links_to", "task_id", "workspace_id"],
-      "required": ["links_to", "task_id"]
+      "required": ["links_to", "task_id"],
+      "readOnly": false
     },
     "clickup_add_task_to_list": {
       "properties": ["list_id", "task_id", "workspace_id"],
-      "required": ["list_id", "task_id"]
+      "required": ["list_id", "task_id"],
+      "readOnly": false
     },
     "clickup_add_time_entry": {
       "properties": [
@@ -28,7 +32,8 @@
         "task_id",
         "workspace_id"
       ],
-      "required": ["start", "task_id"]
+      "required": ["start", "task_id"],
+      "readOnly": false
     },
     "clickup_attach_task_file": {
       "properties": [
@@ -39,7 +44,8 @@
         "task_id",
         "workspace_id"
       ],
-      "required": ["task_id"]
+      "required": ["task_id"],
+      "readOnly": false
     },
     "clickup_create_comment": {
       "properties": [
@@ -51,11 +57,13 @@
         "reply_to_id",
         "workspace_id"
       ],
-      "required": ["comment_text"]
+      "required": ["comment_text"],
+      "readOnly": false
     },
     "clickup_create_document": {
       "properties": ["create_page", "name", "parent", "visibility", "workspace_id"],
-      "required": ["create_page", "name", "parent", "visibility"]
+      "required": ["create_page", "name", "parent", "visibility"],
+      "readOnly": false
     },
     "clickup_create_document_page": {
       "properties": [
@@ -67,11 +75,13 @@
         "sub_title",
         "workspace_id"
       ],
-      "required": ["content", "document_id", "name"]
+      "required": ["content", "document_id", "name"],
+      "readOnly": false
     },
     "clickup_create_folder": {
       "properties": ["name", "space_id", "space_name", "workspace_id"],
-      "required": ["name"]
+      "required": ["name"],
+      "readOnly": false
     },
     "clickup_create_list": {
       "properties": [
@@ -85,15 +95,18 @@
         "status",
         "workspace_id"
       ],
-      "required": ["name"]
+      "required": ["name"],
+      "readOnly": false
     },
     "clickup_create_list_in_folder": {
       "properties": ["content", "folder_id", "name", "status", "workspace_id"],
-      "required": ["folder_id", "name"]
+      "required": ["folder_id", "name"],
+      "readOnly": false
     },
     "clickup_create_reminder": {
       "properties": ["description", "due_date", "title", "workspace_id"],
-      "required": ["due_date", "title"]
+      "required": ["due_date", "title"],
+      "readOnly": false
     },
     "clickup_create_skill": {
       "properties": [
@@ -105,11 +118,13 @@
         "summary",
         "workspace_id"
       ],
-      "required": ["instructions", "name"]
+      "required": ["instructions", "name"],
+      "readOnly": false
     },
     "clickup_create_space_tag": {
       "properties": ["name", "space_id", "tag_bg", "tag_fg", "workspace_id"],
-      "required": ["name", "space_id"]
+      "required": ["name", "space_id"],
+      "readOnly": false
     },
     "clickup_create_task": {
       "properties": [
@@ -130,35 +145,43 @@
         "watchers",
         "workspace_id"
       ],
-      "required": ["list_id", "name"]
+      "required": ["list_id", "name"],
+      "readOnly": false
     },
     "clickup_create_task_comment": {
       "properties": ["assignee", "comment_text", "notify_all", "task_id", "workspace_id"],
-      "required": ["comment_text", "task_id"]
+      "required": ["comment_text", "task_id"],
+      "readOnly": false
     },
     "clickup_delete_chat_message": {
       "properties": ["message_id", "workspace_id"],
-      "required": ["message_id"]
+      "required": ["message_id"],
+      "readOnly": false
     },
     "clickup_delete_comment": {
       "properties": ["comment_id", "workspace_id"],
-      "required": ["comment_id"]
+      "required": ["comment_id"],
+      "readOnly": false
     },
     "clickup_delete_skill": {
       "properties": ["skill_id", "workspace_id"],
-      "required": ["skill_id"]
+      "required": ["skill_id"],
+      "readOnly": false
     },
     "clickup_delete_task": {
       "properties": ["task_id", "workspace_id"],
-      "required": ["task_id"]
+      "required": ["task_id"],
+      "readOnly": false
     },
     "clickup_download_document_page_attachment": {
       "properties": ["attachment_id", "page_id", "workspace_id"],
-      "required": ["attachment_id", "page_id"]
+      "required": ["attachment_id", "page_id"],
+      "readOnly": true
     },
     "clickup_download_task_attachment": {
       "properties": ["attachment_id", "task_id", "workspace_id"],
-      "required": ["attachment_id", "task_id"]
+      "required": ["attachment_id", "task_id"],
+      "readOnly": true
     },
     "clickup_execute_operator": {
       "properties": [
@@ -170,7 +193,8 @@
         "query",
         "workspace_id"
       ],
-      "required": ["model", "operator"]
+      "required": ["model", "operator"],
+      "readOnly": false
     },
     "clickup_filter_tasks": {
       "properties": [
@@ -194,87 +218,108 @@
         "view_id",
         "workspace_id"
       ],
-      "required": []
+      "required": [],
+      "readOnly": true
     },
     "clickup_find_member_by_name": {
       "properties": ["name_or_email", "workspace_id"],
-      "required": ["name_or_email"]
+      "required": ["name_or_email"],
+      "readOnly": true
     },
     "clickup_get_bulk_tasks_time_in_status": {
       "properties": ["task_ids", "workspace_id"],
-      "required": ["task_ids"]
+      "required": ["task_ids"],
+      "readOnly": true
     },
     "clickup_get_chat_channel_messages": {
       "properties": ["channel_id", "cursor", "include_reactions", "limit", "workspace_id"],
-      "required": ["channel_id"]
+      "required": ["channel_id"],
+      "readOnly": true
     },
     "clickup_get_chat_channels": {
       "properties": ["cursor", "limit", "workspace_id"],
-      "required": []
+      "required": [],
+      "readOnly": true
     },
     "clickup_get_chat_message": {
       "properties": ["include_reactions", "message_id", "workspace_id"],
-      "required": ["message_id"]
+      "required": ["message_id"],
+      "readOnly": true
     },
     "clickup_get_chat_message_replies": {
       "properties": ["cursor", "include_reactions", "limit", "message_id", "workspace_id"],
-      "required": ["message_id"]
+      "required": ["message_id"],
+      "readOnly": true
     },
     "clickup_get_current_time_entry": {
       "properties": ["workspace_id"],
-      "required": []
+      "required": [],
+      "readOnly": true
     },
     "clickup_get_custom_fields": {
       "properties": ["folder_id", "include_workspace", "list_id", "space_id", "workspace_id"],
-      "required": []
+      "required": [],
+      "readOnly": true
     },
     "clickup_get_document_pages": {
       "properties": ["content_format", "document_id", "page_ids", "workspace_id"],
-      "required": ["document_id", "page_ids"]
+      "required": ["document_id", "page_ids"],
+      "readOnly": true
     },
     "clickup_get_folder": {
       "properties": ["folder_id", "folder_name", "space_id", "space_name", "workspace_id"],
-      "required": []
+      "required": [],
+      "readOnly": true
     },
     "clickup_get_list": {
       "properties": ["list_id", "list_name", "workspace_id"],
-      "required": []
+      "required": [],
+      "readOnly": true
     },
     "clickup_get_list_location": {
       "properties": ["list_id", "space_id", "workspace_id"],
-      "required": ["list_id"]
+      "required": ["list_id"],
+      "readOnly": true
     },
     "clickup_get_operators": {
       "properties": ["model_operators", "models", "workspace_id"],
-      "required": []
+      "required": [],
+      "readOnly": true
     },
     "clickup_get_personal_priorities": {
       "properties": ["cursor", "limit", "user_id", "workspace_id"],
-      "required": []
+      "required": [],
+      "readOnly": true
     },
     "clickup_get_schema": {
       "properties": ["detailed", "entities_only", "names", "tier", "workspace_id"],
-      "required": []
+      "required": [],
+      "readOnly": true
     },
     "clickup_get_skill": {
       "properties": ["skill_id", "workspace_id"],
-      "required": ["skill_id"]
+      "required": ["skill_id"],
+      "readOnly": true
     },
     "clickup_get_task": {
       "properties": ["expand_statuses", "include", "task_id", "workspace_id"],
-      "required": ["task_id"]
+      "required": ["task_id"],
+      "readOnly": true
     },
     "clickup_get_task_comments": {
       "properties": ["start", "start_id", "task_id", "workspace_id"],
-      "required": ["task_id"]
+      "required": ["task_id"],
+      "readOnly": true
     },
     "clickup_get_task_time_in_status": {
       "properties": ["task_id", "workspace_id"],
-      "required": ["task_id"]
+      "required": ["task_id"],
+      "readOnly": true
     },
     "clickup_get_threaded_comments": {
       "properties": ["comment_id", "start", "start_id", "workspace_id"],
-      "required": ["comment_id"]
+      "required": ["comment_id"],
+      "readOnly": true
     },
     "clickup_get_time_entries": {
       "properties": [
@@ -286,67 +331,83 @@
         "task_id",
         "workspace_id"
       ],
-      "required": []
+      "required": [],
+      "readOnly": true
     },
     "clickup_get_user": {
       "properties": ["workspace_id"],
-      "required": []
+      "required": [],
+      "readOnly": true
     },
     "clickup_get_workspace_hierarchy": {
       "properties": ["cursor", "limit", "max_depth", "space_ids", "workspace_id"],
-      "required": []
+      "required": [],
+      "readOnly": true
     },
     "clickup_get_workspace_members": {
       "properties": ["workspace_id"],
-      "required": []
+      "required": [],
+      "readOnly": true
     },
     "clickup_list_document_page_attachments": {
       "properties": ["cursor", "limit", "page_id", "workspace_id"],
-      "required": ["page_id"]
+      "required": ["page_id"],
+      "readOnly": true
     },
     "clickup_list_document_pages": {
       "properties": ["document_id", "max_page_depth", "workspace_id"],
-      "required": ["document_id"]
+      "required": ["document_id"],
+      "readOnly": true
     },
     "clickup_merge_tasks": {
       "properties": ["source_task_ids", "task_id", "workspace_id"],
-      "required": ["source_task_ids", "task_id"]
+      "required": ["source_task_ids", "task_id"],
+      "readOnly": false
     },
     "clickup_move_task": {
       "properties": ["list_id", "task_id", "workspace_id"],
-      "required": ["list_id", "task_id"]
+      "required": ["list_id", "task_id"],
+      "readOnly": false
     },
     "clickup_react_to_chat_message": {
       "properties": ["action", "message_id", "reaction", "workspace_id"],
-      "required": ["action", "message_id", "reaction"]
+      "required": ["action", "message_id", "reaction"],
+      "readOnly": false
     },
     "clickup_remove_tag_from_task": {
       "properties": ["tag_name", "task_id", "workspace_id"],
-      "required": ["tag_name", "task_id"]
+      "required": ["tag_name", "task_id"],
+      "readOnly": false
     },
     "clickup_remove_task_dependency": {
       "properties": ["depends_on", "task_id", "type", "workspace_id"],
-      "required": ["depends_on", "task_id", "type"]
+      "required": ["depends_on", "task_id", "type"],
+      "readOnly": false
     },
     "clickup_remove_task_from_list": {
       "properties": ["list_id", "task_id", "workspace_id"],
-      "required": ["list_id", "task_id"]
+      "required": ["list_id", "task_id"],
+      "readOnly": false
     },
     "clickup_remove_task_link": {
       "properties": ["links_to", "task_id", "workspace_id"],
-      "required": ["links_to", "task_id"]
+      "required": ["links_to", "task_id"],
+      "readOnly": false
     },
     "clickup_request_attachment_upload": {
       "properties": ["channel_id", "file_name", "parent_message_id", "task_id", "workspace_id"],
-      "required": []
+      "required": [],
+      "readOnly": false
     },
     "clickup_resolve_assignees": {
       "properties": ["assignees", "workspace_id"],
-      "required": ["assignees"]
+      "required": ["assignees"],
+      "readOnly": true
     },
     "clickup_search": {
       "properties": ["count", "cursor", "filters", "keywords", "sort", "workspace_id"],
-      "required": []
+      "required": [],
+      "readOnly": true
     },
     "clickup_search_reminders": {
       "properties": [
@@ -359,7 +420,8 @@
         "since",
         "workspace_id"
       ],
-      "required": []
+      "required": [],
+      "readOnly": true
     },
     "clickup_search_skills": {
       "properties": [
@@ -371,7 +433,8 @@
         "status",
         "workspace_id"
       ],
-      "required": []
+      "required": [],
+      "readOnly": true
     },
     "clickup_send_chat_message": {
       "properties": [
@@ -389,15 +452,18 @@
         "user_ids",
         "workspace_id"
       ],
-      "required": ["content"]
+      "required": ["content"],
+      "readOnly": false
     },
     "clickup_start_time_tracking": {
       "properties": ["billable", "description", "tags", "task_id", "workspace_id"],
-      "required": ["task_id"]
+      "required": ["task_id"],
+      "readOnly": false
     },
     "clickup_stop_time_tracking": {
       "properties": ["description", "tags", "time_entry_id", "workspace_id"],
-      "required": []
+      "required": [],
+      "readOnly": false
     },
     "clickup_update_chat_message": {
       "properties": [
@@ -410,11 +476,13 @@
         "resolved",
         "workspace_id"
       ],
-      "required": ["message_id"]
+      "required": ["message_id"],
+      "readOnly": false
     },
     "clickup_update_comment": {
       "properties": ["assignee", "comment_id", "comment_text", "resolved", "workspace_id"],
-      "required": ["comment_id"]
+      "required": ["comment_id"],
+      "readOnly": false
     },
     "clickup_update_document_page": {
       "properties": [
@@ -427,19 +495,23 @@
         "sub_title",
         "workspace_id"
       ],
-      "required": ["document_id", "page_id"]
+      "required": ["document_id", "page_id"],
+      "readOnly": false
     },
     "clickup_update_folder": {
       "properties": ["folder_id", "name", "workspace_id"],
-      "required": ["folder_id"]
+      "required": ["folder_id"],
+      "readOnly": false
     },
     "clickup_update_list": {
       "properties": ["content", "list_id", "name", "status", "workspace_id"],
-      "required": ["list_id"]
+      "required": ["list_id"],
+      "readOnly": false
     },
     "clickup_update_personal_priorities": {
       "properties": ["operations", "user_id", "workspace_id"],
-      "required": ["operations"]
+      "required": ["operations"],
+      "readOnly": false
     },
     "clickup_update_reminder": {
       "properties": [
@@ -450,7 +522,8 @@
         "title",
         "workspace_id"
       ],
-      "required": ["reminder_id"]
+      "required": ["reminder_id"],
+      "readOnly": false
     },
     "clickup_update_skill": {
       "properties": [
@@ -462,7 +535,8 @@
         "summary",
         "workspace_id"
       ],
-      "required": ["skill_id"]
+      "required": ["skill_id"],
+      "readOnly": false
     },
     "clickup_update_task": {
       "properties": [
@@ -481,7 +555,8 @@
         "watchers",
         "workspace_id"
       ],
-      "required": ["task_id"]
+      "required": ["task_id"],
+      "readOnly": false
     }
   }
 }

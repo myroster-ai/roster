@@ -7,6 +7,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
+import { upstreamToolName } from '@roster/connector-sdk';
 import {
   MAX_ATTACHMENT_BYTES,
   MAX_BODY_CHARS,
@@ -563,6 +564,57 @@ describe('reading an attachment', () => {
 });
 
 describe('what reaches Google, and what comes back', () => {
+  it('sends nothing but GET for every read', async () => {
+    // Gmail's reads are Roster's own code, so there is no provider label to
+    // check them against (apps/gateway-server/test/connector-reads.test.ts). A
+    // read runs without approval and on read-only accounts, so every request
+    // it makes must be a GET. A new read must be added here.
+    const argsFor: Record<string, Record<string, unknown>> = {
+      search_threads: {},
+      get_thread: { threadId: 't1' },
+      get_message: { messageId: 'm1' },
+      list_labels: {},
+      list_drafts: { view: 'DRAFT_VIEW_FULL' },
+      get_attachment: { messageId: 'm1', partId: '1' },
+    };
+    const reads = gmailConnector.tools.filter((t) => t.mutates === false).map(upstreamToolName);
+    expect(reads.sort()).toEqual(Object.keys(argsFor).sort());
+    const routes = {
+      '/threads': () => ({ threads: [{ id: 't1' }] }),
+      '/threads/t1': () => ({ id: 't1', messages: [message('m1', { Subject: 'Hi' })] }),
+      '/messages/m1': () =>
+        message(
+          'm1',
+          {},
+          {
+            mimeType: 'multipart/mixed',
+            partId: '',
+            parts: [
+              {
+                partId: '1',
+                mimeType: 'text/csv',
+                filename: 'q3.csv',
+                body: { attachmentId: 'a-1', size: 4 },
+              },
+            ],
+          },
+        ),
+      '/messages/m1/attachments/a-1': () => ({ data: b64('a,b\n'), size: 4 }),
+      '/labels': () => ({ labels: [] }),
+      '/drafts': () => ({ drafts: [{ id: 'r-1' }] }),
+      '/drafts/r-1': () => ({ id: 'r-1', message: message('m9', { Subject: 'Draft' }) }),
+    };
+    for (const tool of reads) {
+      const { call, seen } = gmail(routes);
+      json(await call(tool, argsFor[tool]));
+      expect(seen.length, tool).toBeGreaterThan(0);
+      expect(
+        seen.filter((s) => s.method !== 'GET').map((s) => `${s.method} ${s.url.pathname}`),
+        tool,
+      ).toEqual([]);
+    }
+  });
+
   it('sends the account token to Gmail and nowhere else, and never calls send', async () => {
     const { call, seen } = gmail({
       '/threads': () => ({ threads: [] }),

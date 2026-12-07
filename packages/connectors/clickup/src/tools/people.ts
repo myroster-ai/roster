@@ -14,6 +14,7 @@ export const peopleTools: ConnectorToolSpec[] = [
       },
       ['name_or_email'],
     ),
+    mutates: false,
   },
   {
     name: 'clickup_get_user',
@@ -21,11 +22,13 @@ export const peopleTools: ConnectorToolSpec[] = [
       'Who this account is, and the current date and time in its ClickUp timezone. Call it ' +
       'before turning "today" or "this week" into a date.',
     inputSchema: open({ workspace_id: workspaceId }),
+    mutates: false,
   },
   {
     name: 'clickup_get_workspace_members',
     description: 'List everyone in the workspace.',
     inputSchema: open({ workspace_id: workspaceId }),
+    mutates: false,
   },
   {
     name: 'clickup_resolve_assignees',
@@ -44,6 +47,7 @@ export const peopleTools: ConnectorToolSpec[] = [
       },
       ['assignees'],
     ),
+    mutates: false,
   },
   {
     name: 'clickup_search_reminders',
@@ -86,6 +90,7 @@ export const peopleTools: ConnectorToolSpec[] = [
       },
       workspace_id: workspaceId,
     }),
+    mutates: false,
   },
   {
     name: 'clickup_create_reminder',
@@ -170,6 +175,7 @@ export const peopleTools: ConnectorToolSpec[] = [
       },
       workspace_id: workspaceId,
     }),
+    mutates: false,
   },
   {
     name: 'clickup_update_personal_priorities',

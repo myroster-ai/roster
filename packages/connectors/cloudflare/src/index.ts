@@ -49,6 +49,25 @@ const accountIdProp = {
     'one account; GET /accounts lists them.',
 };
 
+/**
+ * The reads Cloudflare does not label read-only, and why each cannot change
+ * anything. Every other read that forwards a provider's tool carries that
+ * provider's read-only label; these three are the deliberate exceptions.
+ * apps/gateway-server/test/connector-reads.test.ts fails if a read outside
+ * this list lacks Cloudflare's label, or if Cloudflare starts labelling one of
+ * these read-only (then it no longer needs to be here).
+ */
+export const READS_CLOUDFLARE_DOES_NOT_LABEL: Readonly<Record<string, string>> = {
+  cloudflare_get:
+    "Built by Roster on Cloudflare's `execute`: buildGet only ever sends one GET request, " +
+    'and its tests show it.',
+  cloudflare_search_api:
+    "Cloudflare's `search` runs the script over a copy of the API description (`spec`), " +
+    'with no account and no API access. Cloudflare labels it not destructive.',
+  cloudflare_search_docs:
+    "Cloudflare's `docs` searches the documentation. Cloudflare labels it not destructive.",
+};
+
 const tools: ConnectorToolSpec[] = [
   {
     name: 'cloudflare_get',
@@ -63,6 +82,7 @@ const tools: ConnectorToolSpec[] = [
       additionalProperties: false,
     },
     upstreamArgs: buildGet,
+    mutates: false,
   },
   {
     name: 'cloudflare_change',
@@ -103,6 +123,7 @@ const tools: ConnectorToolSpec[] = [
       },
       required: ['code'],
     },
+    mutates: false,
   },
   {
     name: 'cloudflare_search_docs',
@@ -113,6 +134,7 @@ const tools: ConnectorToolSpec[] = [
       properties: { query: { type: 'string', description: 'What to look for.' } },
       required: ['query'],
     },
+    mutates: false,
   },
 ];
 

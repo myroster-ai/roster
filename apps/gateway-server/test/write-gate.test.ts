@@ -40,7 +40,7 @@ const connector = defineConnector({
   tokenLongevity: 'non_expiring',
   secretPatterns: [{ name: 'fake-test', re: /\bfake_[A-Za-z0-9]{8,}/g }],
   tools: [
-    { name: 'fake_list', description: 'read', inputSchema: { type: 'object' } },
+    { name: 'fake_list', description: 'read', inputSchema: { type: 'object' }, mutates: false },
     {
       name: 'fake_create',
       description: 'write',

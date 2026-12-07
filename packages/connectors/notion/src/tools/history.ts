@@ -50,6 +50,7 @@ export const historyTools: ConnectorToolSpec[] = [
       },
       ['page'],
     ),
+    mutates: false,
   },
   {
     name: 'notion_view_version',
@@ -75,6 +76,7 @@ export const historyTools: ConnectorToolSpec[] = [
       },
       ['page', 'time'],
     ),
+    mutates: false,
   },
   {
     name: 'notion_restore_version',

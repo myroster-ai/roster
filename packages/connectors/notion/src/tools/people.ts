@@ -13,18 +13,21 @@ export const peopleTools: ConnectorToolSpec[] = [
       query: { type: 'string', description: 'Name or email to filter by.' },
       user_id: { type: 'string', description: 'One user id, or "self".' },
     }),
+    mutates: false,
   },
   {
     name: 'notion_get_teams',
     upstreamName: 'notion-get-teams',
     description: 'List the teamspaces in the workspace.',
     inputSchema: open({ query: { type: 'string', description: 'Filter by name.' } }),
+    mutates: false,
   },
   {
     name: 'notion_get_self',
     upstreamName: 'notion-get-self',
     description: 'Who this connection is: the workspace and the person.',
     inputSchema: open({}),
+    mutates: false,
   },
   {
     name: 'notion_get_groups',
@@ -39,5 +42,6 @@ export const peopleTools: ConnectorToolSpec[] = [
         maxLength: 100,
       },
     }),
+    mutates: false,
   },
 ];

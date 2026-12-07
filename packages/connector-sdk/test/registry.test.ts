@@ -13,6 +13,7 @@ const linear: ConnectorDefinition = defineConnector({
       name: 'linear_list_issues',
       description: 'List issues in a team.',
       inputSchema: { type: 'object', properties: { team: { type: 'string' } } },
+      mutates: false,
     },
   ],
 });
@@ -28,6 +29,21 @@ describe('defineConnector', () => {
     expect(() =>
       defineConnector({ ...linear, tools: [linear.tools[0]!, linear.tools[0]!] }),
     ).toThrow(/duplicate tool/i);
+  });
+  it('rejects a tool that does not say whether it writes, whatever the types said', () => {
+    // A cast, or code that was never typechecked (esbuild, tsx), gets past the
+    // type. A tool without a boolean would otherwise run as a read.
+    const { mutates: _left, ...unsaid } = linear.tools[0]!;
+    const sloppy = { ...linear, tools: [unsaid] } as unknown as ConnectorDefinition;
+    expect(() => defineConnector(sloppy)).toThrow(/does not say whether it writes/);
+    expect(() => new ConnectorRegistry().register(sloppy)).toThrow(
+      /does not say whether it writes/,
+    );
+    const stringy = {
+      ...linear,
+      tools: [{ ...unsaid, mutates: 'no' }],
+    } as unknown as ConnectorDefinition;
+    expect(() => new ConnectorRegistry().register(stringy)).toThrow(/does not say/);
   });
 });
 

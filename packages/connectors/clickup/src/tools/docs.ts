@@ -14,6 +14,7 @@ export const docsTools: ConnectorToolSpec[] = [
       },
       ['document_id'],
     ),
+    mutates: false,
   },
   {
     name: 'clickup_get_document_pages',
@@ -27,6 +28,7 @@ export const docsTools: ConnectorToolSpec[] = [
       },
       ['document_id', 'page_ids'],
     ),
+    mutates: false,
   },
   {
     name: 'clickup_create_document',
@@ -178,6 +180,7 @@ export const docsTools: ConnectorToolSpec[] = [
       },
       ['page_id'],
     ),
+    mutates: false,
   },
   {
     name: 'clickup_download_document_page_attachment',
@@ -197,5 +200,6 @@ export const docsTools: ConnectorToolSpec[] = [
       },
       ['page_id', 'attachment_id'],
     ),
+    mutates: false,
   },
 ];

@@ -138,6 +138,7 @@ export const craftConnector = defineConnector({
         '"<command> --help", to see every command and its flags. Several commands can be ' +
         'joined with semicolons.',
       inputSchema: command('The read command to run, e.g. "search --include roadmap".'),
+      mutates: false,
     },
     {
       name: 'craft_write',

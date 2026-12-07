@@ -6,6 +6,8 @@ import {
   upstreamToolName,
 } from '@roster/connector-sdk';
 import { craftConnector } from '../src/index';
+import { mismatchedWriteArguments } from '@roster/testkit';
+import fixture from './fixtures/upstream-tools.json';
 
 describe('craft connector definition', () => {
   it('is an HTTP connector on Craft’s official server', () => {
@@ -26,10 +28,12 @@ describe('craft connector definition', () => {
   });
 
   it('flags only the write tool as mutating', () => {
-    const byName = Object.fromEntries(
-      craftConnector.tools.map((t) => [t.name, t.mutates ?? false]),
-    );
+    const byName = Object.fromEntries(craftConnector.tools.map((t) => [t.name, t.mutates]));
     expect(byName).toEqual({ craft_read: false, craft_write: true });
+  });
+
+  it('declares on its write only arguments Craft takes, and every one it requires', () => {
+    expect(mismatchedWriteArguments(craftConnector, fixture)).toEqual([]);
   });
 
   it('takes exactly one command string, and no account param', () => {
