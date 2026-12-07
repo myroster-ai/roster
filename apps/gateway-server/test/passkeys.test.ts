@@ -306,6 +306,15 @@ describe('replacing and turning off passkeys', () => {
     expect((await store.list(ALICE.ownerId)).map((p) => p.label)).toEqual(['New phone']);
   });
 
+  it('lets a device that holds an old passkey make the replacement', async () => {
+    const { register, passkeys, link } = setup();
+    await register();
+    const add = (await passkeys.readLink(['add'], await link('add')))!;
+    expect((await passkeys.registrationOptions(add)).excludeCredentials).toHaveLength(1);
+    const replace = (await passkeys.readLink(['replace'], await link('replace')))!;
+    expect((await passkeys.registrationOptions(replace)).excludeCredentials).toEqual([]);
+  });
+
   it('keeps the old passkeys when the new one is not accepted', async () => {
     const { register, passkeys, link, store } = setup();
     await register(ALICE, new SoftPasskey(), 'Old');

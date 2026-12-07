@@ -220,7 +220,13 @@ export class ApproverPasskeys {
       // replaced.
       userID: new TextEncoder().encode(link.entry.ownerId),
       attestationType: 'none',
-      excludeCredentials: existing.map((p) => ({ id: p.credentialId, transports: p.transports })),
+      // A device that already holds one of them would refuse to make another,
+      // which is right when adding one and wrong when replacing: the point of
+      // replacing may be a passkey the person still has but no longer trusts.
+      excludeCredentials:
+        link.kind === 'replace'
+          ? []
+          : existing.map((p) => ({ id: p.credentialId, transports: p.transports })),
       authenticatorSelection: { residentKey: 'preferred', userVerification: 'required' },
       timeout: CHALLENGE_TTL_MS,
     });
