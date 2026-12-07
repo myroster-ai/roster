@@ -204,6 +204,68 @@ how an app obtains one. None of them exists while the key is unset.
   nothing else. It must not be the same key as `ROSTER_MASTER_KEY`; Roster
   refuses to start if it is.
 
+### Passkeys
+
+With sign-in on, a person can register a passkey, and from then on approves
+every change on the approval page with it. Their API token and their
+assistant's prompt no longer approve anything, so an assistant that can read
+the token cannot approve its own changes. See
+[Approving with a passkey](how-it-works.md#approving-with-a-passkey).
+
+Only you, as the operator, can start it: a passkey is registered with a
+one-time link that `roster passkey <name>` prints, signed with
+`ROSTER_SIGN_IN_KEY`. Give the link to that person yourself, never through an
+assistant. It works for 15 minutes and registers one passkey.
+
+With Docker Compose:
+
+```sh
+docker compose run --rm --no-deps roster passkey alice
+```
+
+On Railway the image has no shell to run it in, so run it on your own computer
+with the service's settings. In a folder linked to your project
+(`railway link`), `railway run` passes the service's settings to the command,
+and Docker passes on the ones named. Use your service's name, and the person's
+name: with a single `ROSTER_TOKEN` that is `ROSTER_TOKEN_NAME`, or `me` when it
+is not set.
+
+```sh
+railway run --service <your-roster-service> -- docker run --rm \
+  -e ROSTER_TOKENS -e ROSTER_TOKEN -e ROSTER_TOKEN_NAME \
+  -e ROSTER_SIGN_IN_KEY -e ROSTER_PUBLIC_URL \
+  ghcr.io/myroster-ai/roster passkey me
+```
+
+From a checkout, `pnpm --filter @roster/gateway-server start passkey alice`
+with the same settings in the environment.
+
+The command reads those settings and nothing else: no database, and nothing
+is sent anywhere. The link names the person and the address of your Roster.
+
+**A lost passkey.** `roster passkey alice --reset` prints a link that replaces
+the person's passkeys: they create a new one on the page, and only then are
+the old ones removed, in the same step. Passkey approval stays on throughout,
+so there is no moment in which their token approves changes again. Like an
+add link, it works once and for 15 minutes.
+
+**Turning it off.** `roster passkey alice --off` prints a link that shows the
+person's passkeys and removes them when you press the button. Their changes
+are then approved in the prompt, or with their token, again. Changes that
+were already waiting for a passkey still need one; they expire unapproved.
+
+The links are signed with the clock of the computer that makes them, so make
+them on one whose clock is set automatically.
+
+**If you turn sign-in off** while someone has a passkey, their changes are
+refused rather than sent back to the prompt. Turn their passkey approval off
+first (`--off`), while sign-in is still on.
+
+**Browsers.** Passkeys need a current browser. Safari before 16.4 (iOS and
+macOS 16.0 to 16.3) leaves out a header the approval page relies on to tell
+its own form from another site's, so there the page refuses, and nothing is
+changed. The page that takes a token has the same limit.
+
 ### Who can reach it
 
 Roster's own protection is the API token. Being reachable from the whole

@@ -48,6 +48,9 @@ No signing in and out, and the assistant never sees a token.
   An account you only read from can be made read-only, and then its writes are
   refused without asking. An account your agents work in can be trusted, once,
   and then its writes go through without asking until you take that back.
+  With a passkey, you approve on Roster's own page with Face ID, Touch ID or a
+  security key, so even an assistant that can read your API token cannot
+  approve its own changes.
 - **One install for a few people.** Each person gets their own API token and
   their own accounts, kept apart inside the database itself.
 - **Nothing leaves your server** except the calls to the apps you connected.
@@ -159,6 +162,7 @@ Roster holds credentials, so this is the part to read before you trust it.
 - The gateway connects to Postgres as a role that cannot delete rows or change
   the schema, and row-level security keeps each person's accounts apart.
 - Writes need a person's approval; a client that cannot ask gets a refusal.
+  A person with a passkey approves only with it.
 - Secrets are stripped from logs and from everything returned to the model.
 - Release images are signed, with an SBOM and build provenance.
 

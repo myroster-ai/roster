@@ -35,8 +35,11 @@ Add `--scope user` to make it available in every project rather than only the
 current one. Run `/mcp` inside Claude Code to check that `roster` is connected.
 
 The token is saved in Claude Code's configuration, where an agent with a shell
-can read it, and a token approves writes too. See "An API token is a password,
-and it approves writes too" in [SECURITY.md](../SECURITY.md).
+can read it, and without a passkey a token approves writes too. To stop that,
+register a passkey (see [Approving with a passkey](how-it-works.md#approving-with-a-passkey)):
+Claude Code then gives you a link to Roster's approval page for every change,
+instead of the prompt. See "An API token is a password" in
+[SECURITY.md](../SECURITY.md).
 
 Roster is developed and tested with Claude Code, which shows the approval
 prompt for writes. When Claude Code runs without a person in front of it

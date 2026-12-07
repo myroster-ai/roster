@@ -18,6 +18,7 @@ import {
 } from '@modelcontextprotocol/sdk/types.js';
 import { AliasTakenError, type AccountService } from '@roster/accounts';
 import { isWriteMode, WRITE_MODES } from '@roster/core-domain';
+import type { PasskeyStore } from '@roster/db';
 import { CONNECT_TOOL, type ConnectorRouter, type ToolAnnotations } from './connector-router';
 import { assertValidAlias, type ConnectFlow } from './connect-flow';
 import type { RevokeService } from './revoke-service';
@@ -52,6 +53,12 @@ export interface RosterServerDeps {
    * sign-in is on; without it those clients are refused every change.
    */
   approvals?: ApprovalLinks;
+  /**
+   * Who approves with a passkey (passkeys.ts). Present whenever accounts are
+   * stored, sign-in or not: a person with a passkey is then refused every
+   * change rather than asked in the prompt.
+   */
+  passkeys?: Pick<PasskeyStore, 'hasAny'>;
 }
 
 /** A connector that exists but cannot be used here until it is set up. */
@@ -571,10 +578,12 @@ function elicitingConfirmer(
   ctx: RosterContext,
   deps: RosterServerDeps,
 ): ElicitWriteConfirmer {
+  const { passkeys } = deps;
   return new ElicitWriteConfirmer(
     server,
     toolCallId,
     deps.approvals ? { approvals: deps.approvals, ownerId: ctx.ownerId } : undefined,
+    passkeys ? () => passkeys.hasAny(ctx.ownerId) : undefined,
   );
 }
 

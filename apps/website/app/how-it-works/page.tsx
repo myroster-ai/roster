@@ -92,7 +92,8 @@ export default function HowItWorks() {
               <Step n={4} title="If it would change something, Roster asks you first.">
                 Creating, sending and disconnecting stop at a prompt that names the account. Nothing
                 is sent to the app unless you approve. Closing the prompt, or ignoring it, counts as
-                no.
+                no. With a passkey, you approve on Roster’s own page instead, with Touch ID or Face
+                ID.
               </Step>
               <Step n={5} title="Roster passes the request on.">
                 It goes to the app’s own official server, and the answer comes back to the
@@ -147,7 +148,8 @@ export default function HowItWorks() {
               </Limit>
               <Limit>
                 <strong className="font-medium text-ink">A lost Roster token.</strong> It works
-                until you remove it. Whoever holds it can read through your connected accounts.
+                until you remove it. Whoever holds it can read through your connected accounts, and
+                approve your changes too, unless you approve with a passkey.
               </Limit>
               <Limit>
                 <strong className="font-medium text-ink">Misleading content.</strong> The assistant
@@ -189,6 +191,14 @@ export default function HowItWorks() {
                 <A href={links.clients}>the client guide</A>. To approve writes, the assistant’s app
                 also has to be able to show Roster’s prompt. One that cannot is still able to read;
                 every write is refused.
+              </Question>
+              <Question q="Can my assistant approve its own changes?">
+                Not if you add a passkey. Without one, an assistant that can read your Roster token,
+                which sits in its app’s settings, could approve its own changes. With one, every
+                change is approved on Roster’s own page with Touch ID, Face ID or a security key,
+                and only the person who runs Roster can add or remove a passkey. Accounts you trust
+                still let your agents work without asking. <A href={links.passkeys}>How it works</A>
+                .
               </Question>
               <Question q="Which apps can I connect?">
                 Linear, Cloudflare, Craft, Notion, ClickUp and Gmail today. Only Gmail needs setup:

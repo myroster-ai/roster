@@ -52,18 +52,8 @@ import type {
 } from '@roster/core-domain';
 import { auditLog, connectedAccounts, type ConnectedAccount } from './schema';
 import type { RosterDb } from './client';
-import { driverErrors } from './query-errors';
-
-/** Postgres unique-violation SQLSTATE. */
-const UNIQUE_VIOLATION = '23505';
-
-/** Thrown when the DB rejects a write that the pre-check thought was safe. */
-export class DirectoryUniqueViolationError extends Error {
-  constructor(readonly constraintName: string) {
-    super(`unique violation: ${constraintName}`);
-    this.name = 'DirectoryUniqueViolationError';
-  }
-}
+import { inOwnerScope, type Tx } from './owner-scope';
+import { asUniqueViolation, UniqueViolationError } from './query-errors';
 
 function toDomain(row: ConnectedAccount): StoredAccount {
   return {
@@ -91,50 +81,12 @@ function expiryToColumn(epochMs: number | null): Date | null {
   return epochMs === null ? null : new Date(epochMs);
 }
 
-/** Postgres driver errors are untyped; pull out SQLSTATE + constraint safely. */
-function asUniqueViolation(err: unknown): DirectoryUniqueViolationError | null {
-  if (typeof err !== 'object' || err === null) return null;
-  const e = err as { code?: unknown; constraint_name?: unknown; constraint?: unknown };
-  if (e.code !== UNIQUE_VIOLATION) return null;
-  // Fall back to 'unknown', NOT the table name: a caller distinguishing
-  // alias-taken from account-already-connected would otherwise match a plausible
-  // looking string and silently mis-handle the case.
-  const name =
-    (typeof e.constraint_name === 'string' && e.constraint_name) ||
-    (typeof e.constraint === 'string' && e.constraint) ||
-    'unknown';
-  return new DirectoryUniqueViolationError(name);
-}
-
-/** A transaction handle, as drizzle hands it to a `db.transaction` callback. */
-type Tx = Parameters<Parameters<RosterDb['transaction']>[0]>[0];
-
 export class PostgresAccountDirectory implements AccountDirectory {
   constructor(private readonly db: RosterDb) {}
 
-  /**
-   * Run `fn` in a transaction that has `roster.owner_id` set, so the RLS policy
-   * can see whose request this is.
-   *
-   * `set_config(..., true)` rather than `SET LOCAL` for one reason that matters:
-   * SET LOCAL takes a literal, not a bind parameter, so the owner id would have
-   * to be interpolated into SQL text. `set_config` is an ordinary function call
-   * and takes it as a parameter, which keeps a value that arrives from a token
-   * out of the statement string entirely.
-   *
-   * The `true` is the is_local flag — the difference between a setting that ends
-   * with this transaction and one that quietly follows a pooled connection to
-   * the next tenant.
-   */
+  /** See `inOwnerScope`: every statement of this class runs in one. */
   private withOwner<T>(ownerId: string, fn: (tx: Tx) => Promise<T>): Promise<T> {
-    // Every statement of this class runs in here, so this one `driverErrors`
-    // covers all of them. See query-errors.ts for what it keeps out.
-    return driverErrors(
-      this.db.transaction(async (tx) => {
-        await tx.execute(sql`select set_config('roster.owner_id', ${ownerId}, true)`);
-        return fn(tx);
-      }),
-    );
+    return inOwnerScope(this.db, ownerId, fn);
   }
 
   /**

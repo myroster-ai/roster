@@ -4,6 +4,7 @@
  *     roster                 start the gateway
  *     roster migrate         create or update the database schema
  *     roster token alice     create an API token for one person
+ *     roster passkey alice   a link that registers a passkey for one person
  *     roster stdio           list tools over stdin/stdout, for a directory
  *
  * From a checkout the same thing is `pnpm --filter @roster/gateway-server start`
@@ -16,6 +17,7 @@
  */
 
 import { redactSecrets } from '@roster/redaction';
+import type { PasskeyCliResult } from './passkey-cli.js';
 import { SCHEMA_DIR } from './paths.js';
 import { runTokenCli } from './token-cli.js';
 import { VERSION } from './version.js';
@@ -31,6 +33,8 @@ export interface CliCommands {
   migrate: (log: (line: string) => void, fail: (line: string) => void) => Promise<number>;
   /** MCP over stdin/stdout. Like `serve`, it stays running. */
   stdio: () => Promise<void>;
+  /** A link that registers a person's passkey, or with --reset replaces them, or with --off removes them. */
+  passkey: (args: readonly string[]) => Promise<PasskeyCliResult>;
 }
 
 const USAGE = [
@@ -40,6 +44,9 @@ const USAGE = [
   '  migrate         Create or update the database schema. Run it as the database',
   '                  owner, before the first start and after every upgrade.',
   '  token <name>    Create an API token for one person.',
+  '  passkey <name>  Print a link that registers a passkey for one person, so',
+  '                  they approve changes with it. --reset replaces their',
+  '                  passkeys (a lost one); --off removes them.',
   '  stdio           List every tool over stdin/stdout, for a directory',
   '                  inspecting Roster. No database and no secrets; every tool',
   '                  call is refused. Not a way to use Roster.',
@@ -63,6 +70,10 @@ const realCommands: CliCommands = {
   stdio: async () => {
     const { startStdio } = await import('./stdio.js');
     await startStdio();
+  },
+  passkey: async (args) => {
+    const { runPasskeyCli } = await import('./passkey-cli.js');
+    return runPasskeyCli(args, process.env);
   },
 };
 
@@ -134,6 +145,21 @@ export async function runCli(
       // meant to be read by a person.
       for (const line of result.stdout) io.out(line);
       for (const line of result.stderr) io.err(line);
+      return result.exitCode;
+    }
+
+    case 'passkey': {
+      let result: PasskeyCliResult;
+      try {
+        result = await commands.passkey(rest);
+      } catch (err) {
+        io.err(redactSecrets(`Roster passkey failed: ${describe(err)}`));
+        return 1;
+      }
+      // The link is written as-is, like a token: it is meant to be read by a
+      // person. Errors still go through redaction.
+      for (const line of result.stdout) io.out(line);
+      for (const line of result.stderr) io.err(redactSecrets(line));
       return result.exitCode;
     }
 

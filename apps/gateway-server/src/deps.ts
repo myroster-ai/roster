@@ -34,7 +34,7 @@ import {
   type ProviderClient,
 } from '@roster/core-domain';
 import { PendingAuthorizationStore } from '@roster/oauth';
-import type { OAuthClientStore } from '@roster/db';
+import type { OAuthClientStore, PasskeyStore } from '@roster/db';
 import { publicBaseUrl } from './brand.js';
 import { ConnectFlow } from './connect-flow.js';
 import { ConnectorRouter } from './connector-router.js';
@@ -57,6 +57,8 @@ export interface GatewayDeps {
   notEnabled?: NotEnabledConnector[];
   /** The router's limiter, shared with Roster's own tools. */
   rateLimiter?: RateLimiter;
+  /** Passkeys that approve changes (passkeys.ts). In the same database as the accounts. */
+  passkeys?: PasskeyStore;
 }
 
 export interface BuildResult {
@@ -314,6 +316,7 @@ async function openStore(
 ): Promise<{
   directory: AccountDirectory;
   clients: OAuthClientStore;
+  passkeys: PasskeyStore;
   /**
    * The refresher's view of the same rows. Present only on the Postgres path:
    * on-demand refresh and the directory MUST read and write one set of rows, and
@@ -334,6 +337,7 @@ async function openStore(
       PostgresAccountDirectory,
       PostgresAccountStore,
       PostgresOAuthClientStore,
+      PostgresPasskeyStore,
     } = await import('@roster/db');
     const handle = openPool(createDb, url, 'DATABASE_URL');
     notes.push('Account store: Postgres (DATABASE_URL).');
@@ -420,6 +424,7 @@ async function openStore(
     return {
       directory: new PostgresAccountDirectory(handle.db),
       clients: new PostgresOAuthClientStore(handle.db),
+      passkeys: new PostgresPasskeyStore(handle.db),
       refreshStore: new PostgresAccountStore(refreshHandle.db),
       close: async () => {
         await handle.close();
@@ -435,7 +440,7 @@ async function openStore(
     // of production is the refusal of dev mode with NODE_ENV=production in
     // auth-config.ts, not this import.
     const { InMemoryAccountDirectory } = await import('@roster/testkit');
-    const { InMemoryOAuthClientStore } = await import('@roster/db');
+    const { InMemoryOAuthClientStore, InMemoryPasskeyStore } = await import('@roster/db');
     notes.push('Account store: in-memory (no DATABASE_URL — accounts vanish on restart).');
     // NOTE: an in-memory client store re-registers with the provider on every
     // boot, stranding an orphan client each time. Acceptable only because this
@@ -444,6 +449,7 @@ async function openStore(
     return {
       directory: new InMemoryAccountDirectory(),
       clients: new InMemoryOAuthClientStore(),
+      passkeys: new InMemoryPasskeyStore(),
     };
   }
   // Outside dev mode there is no store without a database, and a gateway with
@@ -515,7 +521,7 @@ export async function buildDeps(
   // the boot before a database connection is opened.
   const wrapper = await chooseWrapper(env, notes, overrides);
 
-  const { directory, clients, refreshStore, close } = await openStore(env, notes);
+  const { directory, clients, passkeys, refreshStore, close } = await openStore(env, notes);
 
   const connect = new ConnectService({ directory, wrapper });
   const upstream = new UpstreamDispatcher();
@@ -614,7 +620,7 @@ export async function buildDeps(
   }
 
   return {
-    deps: { router, accounts, connectFlow, revoker, notEnabled, rateLimiter },
+    deps: { router, accounts, connectFlow, revoker, notEnabled, rateLimiter, passkeys },
     notes,
     close,
   };

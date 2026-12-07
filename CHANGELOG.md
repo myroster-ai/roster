@@ -9,6 +9,42 @@ always listed under "Changed" or "Removed" with what to do about them.
 
 ## [Unreleased]
 
+### Added
+
+- Passkeys that approve changes. A person who registers one approves every
+  change on the approval page with it: writes, `roster_call`, and changing the
+  mode of, renaming or disconnecting an account. Their API token, a remembered
+  browser and the assistant's prompt no longer approve anything for them, so
+  an assistant that can read the token cannot approve its own changes. Opt-in
+  per person, with sign-in on; nothing changes for anyone without a passkey.
+  See "Approving with a passkey" in docs/how-it-works.md.
+- `roster passkey <name>` prints a one-time link that registers a passkey for
+  that person. `--reset` prints one that replaces their passkeys with a new
+  one in a single step (for a lost passkey), and `--off` one that removes them
+  and turns passkey approval off. Only the operator can make these: they are
+  signed with `ROSTER_SIGN_IN_KEY`, not opened with the person's token. See
+  "Passkeys" in docs/deployment.md.
+
+### Security
+
+- An assistant that can read a person's API token can no longer approve that
+  person's changes, once the person has registered a passkey: not on the
+  approval page, and not by answering the prompt from a client of its own.
+- A failure while serving the approval page now answers with an error page
+  instead of stopping the process.
+- The approval page no longer reads a post without a decision as an approval:
+  anything but Approve or Decline is refused, and nothing is changed.
+- A change waiting on the approval page is dropped after five attempts to
+  decide it that fail: a wrong token, or a passkey answer that does not
+  confirm it.
+
+### Upgrading
+
+- Migration `0003_approver_passkeys.sql` adds the `approver_passkeys` table,
+  with the same per-person row-level security as connected accounts.
+  `roster migrate` applies it on start. An older image ignores the table, so
+  going back turns passkey approval off for everyone.
+
 ## [0.7.1] - 2026-12-04
 
 ### Security

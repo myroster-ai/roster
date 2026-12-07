@@ -25,6 +25,8 @@ import { DevOwnerResolver, type OwnerResolver } from './auth.js';
 import { devOwnerId, isDevMode, type Env } from './deps.js';
 import { BrowserSignIn, SignInOwnerResolver } from './sign-in.js';
 import { WriteApprovals } from './write-approvals.js';
+import { ApproverPasskeys } from './passkeys.js';
+import type { PasskeyStore } from '@roster/db';
 import {
   TokenOwnerResolver,
   parseTokenEntries,
@@ -45,6 +47,12 @@ export interface AuthSetup {
    * from a client that cannot show Roster's prompt.
    */
   approvals?: WriteApprovals;
+  /**
+   * Present with sign-in: makes the passkey service once the store exists
+   * (the store is opened after authentication is decided; see http.ts). It
+   * holds the sign-in key, which is why it is made here and not there.
+   */
+  makePasskeys?: (store: PasskeyStore) => ApproverPasskeys;
   /** Startup lines for the log. Never contains secrets. */
   notes: string[];
 }
@@ -311,11 +319,26 @@ export function buildAuthSetup(env: Env, overrides: AuthSetupOverrides = {}): Au
       entries,
       onEvent: overrides.onSignInEvent,
     });
+    const makePasskeys = (store: PasskeyStore): ApproverPasskeys =>
+      new ApproverPasskeys({
+        store,
+        publicOrigin: settings.issuer,
+        signInKey: settings.key,
+        entries,
+        onEvent: overrides.onSignInEvent,
+      });
     notes.push(
       `Auth: sign-in from the Claude apps and ChatGPT is on. The address to add in the app is ${settings.resource}.`,
       'Auth: changes asked for from an app that cannot show the prompt wait for approval at /approve.',
+      'Auth: a person with a passkey approves every change at /approve with it (roster passkey <name>).',
     );
-    return { resolver: new SignInOwnerResolver(tokens, signIn), signIn, approvals, notes };
+    return {
+      resolver: new SignInOwnerResolver(tokens, signIn),
+      signIn,
+      approvals,
+      makePasskeys,
+      notes,
+    };
   }
 
   if (dev) {

@@ -5,5 +5,8 @@ export * from './account-directory';
 export * from './account-store';
 export * from './rls-posture';
 export * from './client-registry';
+export * from './passkey-store';
 export * from './migrate';
-export * from './query-errors';
+export { UniqueViolationError, driverErrors, toDriverError } from './query-errors';
+/** The name before passkeys shared it with the account directory. */
+export { UniqueViolationError as DirectoryUniqueViolationError } from './query-errors';

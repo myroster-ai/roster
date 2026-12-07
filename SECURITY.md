@@ -69,7 +69,10 @@ that claim could be wrong:
   OAuth `state`, or a connect ticket.
 - **Performing a write without the human confirmation step,** including
   through the approval page: deciding a change without the person's token or
-  cookie, deciding someone else's, or a link that runs more than once.
+  cookie, deciding someone else's, or a link that runs more than once. For a
+  person who has registered a passkey: deciding their change without that
+  passkey, by any route, or registering or removing a passkey without a link
+  made by the operator.
 - **Anything that makes the gateway act on a credential the caller was not
   authorised to use.**
 - **A problem in how releases are built:** an image that does not match its
@@ -100,18 +103,31 @@ you should know them before you deploy:
   both `ROSTER_MASTER_KEY` and a copy of the database can read every stored
   token. Keep them, and their backups, apart. Using Cloud KMS removes the key
   from the server entirely.
-- **An API token is a password, and it approves writes too.** Anyone holding
-  one can use that owner's connected accounts through Roster and approve that
+- **An API token is a password, and without a passkey it approves writes
+  too.** Anyone holding one can use that owner's connected accounts through
+  Roster. Unless the owner has registered a passkey, they can also approve that
   owner's writes: the approval page accepts the token, and a client holding it
   can open its own session and answer its own prompt. That includes an
   assistant that can read the token, such as an agent with a shell on a machine
-  where the token sits in a configuration file or an environment variable. The
-  prompt protects against a model that cannot reach the token, not against one
-  that can: keep the token out of such an agent's reach, or treat its writes as
-  unconfirmed. Only hashes are stored in the configuration; the token itself lives wherever
+  where the token sits in a configuration file or an environment variable.
+  Registering a passkey (`roster passkey <name>`) closes this: from then on
+  every change of that person is approved on the approval page with the
+  passkey, and the token, a remembered browser and the prompt approve nothing.
+  Only hashes are stored in the configuration; the token itself lives wherever
   the person put it. The one exception is `ROSTER_TOKEN`, a single token in
   plain form for hosts that deploy from a form (Railway); there it sits in the
   host's settings next to the master key.
+- **What a passkey does not cover.** An account set to `trusted` runs its own
+  write tools without asking, with or without a passkey: the person approved
+  that once, so review which accounts are trusted when registering one. Reads
+  never need approval. And the passkey only stands between the assistant and
+  the approval: anyone who can read Roster's own settings (`ROSTER_SIGN_IN_KEY`
+  in particular) can make passkey links, and an assistant running on the same
+  machine as Roster, with access to its settings, is beyond what any approval
+  step can stop.
+- **A name carries its passkeys.** A person's accounts and passkeys belong to
+  their name in `ROSTER_TOKENS`. Removing someone and later giving their name
+  to someone else hands over both. Use a new name instead.
 - **A sign-in from the Claude apps or ChatGPT cannot be ended on its own.** Roster keeps
   no record of these sign-ins: the tokens it issues are signed, not stored. One
   lasts 90 days at most, and ends when the person's API token is replaced or
@@ -146,12 +162,15 @@ you should know them before you deploy:
   show that prompt gets a refusal, never a silent write, or, with sign-in on, a
   link to an approval page on this Roster. A client that answers the prompt on
   the person's behalf defeats it, and Roster cannot tell; so does anything that
-  holds the person's API token (see above).
+  holds the person's API token (see above), unless the person has registered a
+  passkey, in which case the prompt is never shown to them and the approval
+  page asks for the passkey.
 - **A remembered browser approves without the token.** The approval page can
   keep a cookie for 30 days so a person need not paste their token each time.
   Anyone using that browser profile can approve that person's pending changes
   until it expires or their token is replaced. A pending change still needs a
-  link, which only the person's assistant is given.
+  link, which only the person's assistant is given. This does not apply to a
+  person with a passkey: their page asks for it every time.
 
 ## Verifying a release
 

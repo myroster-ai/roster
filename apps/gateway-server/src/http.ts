@@ -31,6 +31,8 @@ import { createSignInRouter } from './sign-in-routes.js';
 import type { BrowserSignIn } from './sign-in.js';
 import { createApprovalRouter } from './approval-routes.js';
 import type { WriteApprovals } from './write-approvals.js';
+import type { ApproverPasskeys } from './passkeys.js';
+import { createPasskeyRouter } from './passkey-routes.js';
 import { brandIdentity, createBrandRouter, type ServerIdentity } from './brand.js';
 import { McpSessionRegistry, sessionErrorResponse, sessionIdOf } from './mcp-sessions.js';
 import { WORKSPACE_ROOT } from './paths.js';
@@ -139,6 +141,12 @@ export interface AppOptions {
   /** The approval page, which comes with sign-in (see write-approvals.ts). */
   approvals?: WriteApprovals;
   /**
+   * Passkeys that approve changes (passkeys.ts). Required with `approvals`
+   * whenever `deps.passkeys` can hold one, so a person with a passkey is
+   * never shown the token form.
+   */
+  passkeys?: ApproverPasskeys;
+  /**
    * Display metadata advertised to MCP clients. Defaults to empty so tests and
    * embedders get the bare protocol surface without a public URL configured.
    */
@@ -164,7 +172,12 @@ export function createApp(opts: AppOptions): {
   app: express.Express;
   sessions: McpSessionRegistry;
 } {
-  const { resolver, signIn, approvals } = opts;
+  const { resolver, signIn, approvals, passkeys } = opts;
+  if (approvals && opts.deps.passkeys && !passkeys) {
+    // A wiring mistake, and one that would quietly let a token approve the
+    // changes of someone who registered a passkey. Better not to start.
+    throw new Error('Roster has an approval page and a passkey store but no passkey service.');
+  }
   // The sessions' servers hand changes to the approval page; the page runs them.
   const deps: RosterServerDeps = approvals ? { ...opts.deps, approvals } : opts.deps;
   const sessions = opts.sessions ?? new McpSessionRegistry();
@@ -186,7 +199,19 @@ export function createApp(opts: AppOptions): {
   // How an app with no credentials gets some. Mounted at the root, where the
   // well-known addresses have to be, and ahead of the routes that need them.
   if (signIn) app.use(createSignInRouter(signIn));
-  if (approvals) app.use(createApprovalRouter(approvals));
+  if (approvals) app.use(createApprovalRouter(approvals, passkeys, log));
+  if (passkeys) {
+    const { accounts } = opts.deps;
+    // The add page lists them: trusted accounts keep making their own changes
+    // without asking, passkey or not.
+    const trusted = async (ownerId: string): Promise<string[]> =>
+      accounts
+        ? (await accounts.listAccounts(ownerId))
+            .filter((a) => a.writeMode === 'trusted')
+            .map((a) => `${a.provider} ${a.alias}`)
+        : [];
+    app.use(createPasskeyRouter(passkeys, log, trusted));
+  }
 
   // GET and DELETE matter now that sessions exist: GET carries the
   // server→client stream an elicitation may travel on, and DELETE lets a client
@@ -260,6 +285,7 @@ export async function startServer(): Promise<void> {
     resolver,
     signIn,
     approvals,
+    makePasskeys,
     notes: authNotes,
   } = buildAuthSetup(process.env, {
     // A refused token is worth a log line: it is the only signal distinguishing
@@ -270,6 +296,7 @@ export async function startServer(): Promise<void> {
   });
 
   const { deps, notes, close } = await buildDeps(process.env);
+  const passkeys = makePasskeys && deps.passkeys ? makePasskeys(deps.passkeys) : undefined;
   for (const note of notes) log(note);
   for (const note of authNotes) log(note);
 
@@ -286,6 +313,7 @@ export async function startServer(): Promise<void> {
     identity,
     signIn,
     approvals,
+    passkeys,
     localOnly,
   });
   const server = localOnly

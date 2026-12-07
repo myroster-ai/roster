@@ -230,14 +230,20 @@ Approve? Tired of these? Tell your assistant: trust linear work
   API token, or a cookie their browser keeps after they entered it (signed,
   HttpOnly, 30 days, void once the token is replaced), because the model may be
   able to open the link but holds neither. Someone else's token is refused and
-  the change keeps waiting. Without sign-in, such a client is refused every
-  write.
+  the change keeps waiting. Five attempts that do not prove who is deciding (a
+  wrong token, or a passkey answer that does not confirm it) drop the change,
+  and nothing is changed. Without sign-in, such a client is refused every
+  write. For a person with a passkey the page asks for the passkey instead (see
+  "Approving with a passkey" below).
 - The same step guards disconnecting an account, and `roster_call`, which can
   reach tools Roster knows nothing about. For `roster_call` the prompt names the
   provider's tool that is about to run.
 
-The model cannot answer the prompt. That is the point of using elicitation
-rather than a "confirm" argument the model could simply set.
+The model itself cannot answer the prompt: it goes to the client, which shows
+it to you. That is the point of using elicitation rather than a "confirm"
+argument the model could simply set. An assistant that can read your API token
+can still get around it, by running a client of its own; a passkey closes that
+(see "Approving with a passkey" below).
 
 ### Read-only accounts
 
@@ -288,6 +294,46 @@ account's own write tools, such as `linear_update_issue` or
 - Other accounts, including other accounts of the same app, keep asking.
 - Nothing stops a wrong change on a trusted account before it happens: the
   prompt was what did that. Trust only the account the agent is meant to change.
+
+### Approving with a passkey
+
+The prompt guards against a model that cannot reach your API token. An
+assistant that can read it, such as one with a shell on the machine where your
+client keeps it, can open a session of its own and answer the prompt, or
+approve on the approval page with the token. A passkey closes that.
+
+Once you register one, every change of yours goes to the approval page: writes,
+`roster_call`, and changing the mode of, renaming or disconnecting an account.
+The assistant gives you the link; the page names the account and every
+argument, as the prompt does, and asks for the passkey (Face ID, Touch ID,
+Windows Hello, your phone or a security key). Your API token, a remembered
+browser and the prompt no longer approve anything, so an assistant that can
+read your token still cannot approve its own changes. Declining asks for the
+passkey too. (Anyone holding the link can still make a change fail, which
+leaves it undone: five attempts that do not confirm it drop it.)
+
+- It needs sign-in on (`ROSTER_SIGN_IN_KEY` and `ROSTER_PUBLIC_URL`), because
+  the approval page comes with it. If sign-in is turned off while someone has a
+  passkey, their changes are refused, not sent back to the prompt.
+- To register one, whoever runs Roster runs `roster passkey <name>` (see
+  [Deployment](deployment.md#passkeys)) and gives you the link it prints. It
+  works once, for 15 minutes. Open it yourself, never through an assistant.
+  Only a link made with the server's sign-in key registers a passkey: an
+  assistant holding your token could otherwise register one of its own first.
+- A lost passkey is replaced with `roster passkey <name> --reset`: the link
+  registers a new passkey and removes the old ones in the same step, so the
+  token never approves changes in between. `--off` removes them all and turns
+  passkey approval off; changes that were already waiting for a passkey still
+  need one. Each link works once.
+- Trusted accounts still run their own write tools without asking. The page
+  that registers a passkey lists them; trusting one afterwards, or setting one
+  back to `ask`, asks for the passkey.
+- A passkey's answer works once, for the change it was asked for, for 5
+  minutes, and only from this Roster's address. One that belongs to someone
+  else, or that was given without your face, finger or PIN, is refused, and so
+  is one whose use counter went backwards, as a copied authenticator's would.
+- Roster stores only the passkey's public key, behind the same per-person
+  row-level security as connected accounts.
 
 ## Rate limits
 

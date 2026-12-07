@@ -330,6 +330,23 @@ describe('asking for a change from a client that cannot show the prompt', () => 
     expect(approvals.peek(ticket)).toBeDefined();
   });
 
+  it('drops a change after five attempts with a wrong token, and changes nothing', async () => {
+    const before = upstream.calls.length;
+    const { ticket } = await ask();
+    for (let i = 1; i < 5; i++) {
+      const res = await post({ t: ticket, decision: 'approve', token: generateToken() });
+      expect(res.status).toBe(403);
+      expect(await res.text()).toContain('That is not a token for this Roster.');
+    }
+    const fifth = await post({ t: ticket, decision: 'approve', token: generateToken() });
+    expect(await fifth.text()).toContain('dropped after 5 attempts');
+    expect(approvals.peek(ticket)).toBeUndefined();
+    // The right token comes too late: the change is gone.
+    const late = await post({ t: ticket, decision: 'approve', token: aliceToken });
+    expect(late.status).toBe(400);
+    expect(upstream.calls.length).toBe(before);
+  });
+
   it('accepts the click of a real browser, which sends Origin: null from this page', async () => {
     // The page sends Referrer-Policy: no-referrer, so the browser's POST
     // carries `Origin: null` with `Sec-Fetch-Site: same-origin`. Every live
@@ -353,6 +370,23 @@ describe('asking for a change from a client that cannot show the prompt', () => 
     expect(res.status).toBe(403);
     expect(await res.text()).toContain('only they can decide it');
     expect(approvals.peek(ticket)).toBeDefined();
+  });
+
+  it('does not count a post with no token at all, which an expired browser sends', async () => {
+    const { ticket } = await ask();
+    for (let i = 0; i < 6; i++) {
+      const res = await post({ t: ticket, decision: 'approve' });
+      expect(await res.text()).toContain('Enter your Roster token to decide.');
+    }
+    expect(approvals.peek(ticket)).toBeDefined();
+  });
+
+  it('says the link expired, not that tries ran out, when a decided change is posted again', async () => {
+    const { ticket } = await ask();
+    expect((await post({ t: ticket, decision: 'approve', token: aliceToken })).status).toBe(200);
+    const again = await post({ t: ticket, decision: 'approve', token: generateToken() });
+    expect(again.status).toBe(400);
+    expect(await again.text()).toContain('Link expired');
   });
 
   it('makes the change with the person’s token, once, and remembers the browser', async () => {

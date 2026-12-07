@@ -54,19 +54,34 @@ th,td{text-align:left;vertical-align:top;padding:.35rem .5rem;border-top:1px sol
 th{width:30%;font-weight:600}
 td{white-space:pre-wrap;word-break:break-word}
 label{display:block;margin-top:.75rem}
-input[type=password]{font:inherit;width:100%;box-sizing:border-box;padding:.45rem;margin-top:.25rem;border:1px solid #a1a1aa;border-radius:.4rem}`;
+input[type=password],input[type=text]{font:inherit;width:100%;box-sizing:border-box;padding:.45rem;margin-top:.25rem;border:1px solid #a1a1aa;border-radius:.4rem}`;
 const STYLE_HASH = createHash('sha256').update(STYLE).digest('base64');
+
+/** CSP hashes of the inline scripts pages carry, computed once each. */
+const scriptHashes = new Map<string, string>();
+function scriptHash(script: string): string {
+  let hash = scriptHashes.get(script);
+  if (!hash) {
+    hash = createHash('sha256').update(script).digest('base64');
+    scriptHashes.set(script, hash);
+  }
+  return hash;
+}
 
 /**
  * Send one of these pages, with the same headers the sign-in page has.
  *
- * No scripts, no framing by another site (the confirm page is one click from a
+ * No scripts (but see `script`), no framing by another site (the confirm page is one click from a
  * consent screen, which is what clickjacking wants), no caching and no
  * referrer (the URLs carry tickets and codes). `formTo` is set on a page with
  * a form: '' lets it post here only, and a source (an origin, or `https:`)
  * lets the redirects after it lead there too (browsers apply `form-action` to
  * every redirect as well).
  * Also used by the approval page (approval-routes.ts).
+ *
+ * `script` is for the two pages that use a passkey, which only JavaScript can
+ * ask for. It is inlined and allowed by its hash alone, and the page may then
+ * fetch from this Roster and nowhere else. Every other page stays script-free.
  */
 export function send(
   res: Response,
@@ -74,6 +89,7 @@ export function send(
   title: string,
   body: string,
   formTo?: string,
+  script?: string,
 ): void {
   res
     .status(status)
@@ -85,6 +101,7 @@ export function send(
         formTo === undefined
           ? "form-action 'none'"
           : `form-action 'self'${formTo ? ` ${formTo}` : ''}`,
+        ...(script ? [`script-src 'sha256-${scriptHash(script)}'`, "connect-src 'self'"] : []),
         "frame-ancestors 'none'",
         "base-uri 'none'",
       ].join('; '),
@@ -97,8 +114,62 @@ export function send(
       `<!doctype html><html lang="en"><meta charset="utf-8">` +
         `<meta name="viewport" content="width=device-width,initial-scale=1">` +
         `<title>${escapeHtml(title)}</title><style>${STYLE}</style>` +
-        `<h1>${escapeHtml(title)}</h1>${body}</html>`,
+        `<h1>${escapeHtml(title)}</h1>${body}` +
+        (script ? `<script>${script}</script>` : '') +
+        `</html>`,
     );
+}
+
+/**
+ * Run an async route so that a failure answers the request instead of
+ * crashing the process.
+ *
+ * Express 4 does not catch a rejected promise from a handler, and Node treats
+ * an unhandled rejection as fatal. A database that is briefly unreachable
+ * would otherwise take Roster down from a page load. `fail` answers in the
+ * route's own form (a page, or JSON); the reason goes to `report`, redacted,
+ * and never to the browser.
+ */
+export function guarded(
+  handler: (req: Request, res: Response) => Promise<void>,
+  fail: (res: Response) => void,
+  report: (line: string) => void = () => {},
+): (req: Request, res: Response) => void {
+  return (req, res) => {
+    handler(req, res).catch((err: unknown) => {
+      const reason = err instanceof Error ? `${err.name}: ${err.message}` : 'unknown error';
+      report(`${req.method} ${req.path} failed (${redactSecrets(reason)})`);
+      if (!res.headersSent) fail(res);
+    });
+  };
+}
+
+/** The page `guarded` shows when a page route fails. */
+export function failedPage(res: Response): void {
+  send(
+    res,
+    500,
+    'Something went wrong',
+    '<p>Roster could not finish this. Nothing was changed. Try again in a moment.</p>',
+  );
+}
+
+/** The answer `guarded` gives when a JSON route fails. */
+export function failedJson(res: Response): void {
+  res.status(500).json({ error: 'Roster could not finish this. Try again in a moment.' });
+}
+
+type AsyncRoute = (req: Request, res: Response) => Promise<void>;
+
+/** `guarded` for a router's page routes and its JSON routes, reporting to one place. */
+export function routeGuards(report?: (line: string) => void): {
+  page: (handler: AsyncRoute) => (req: Request, res: Response) => void;
+  json: (handler: AsyncRoute) => (req: Request, res: Response) => void;
+} {
+  return {
+    page: (handler) => guarded(handler, failedPage, report),
+    json: (handler) => guarded(handler, failedJson, report),
+  };
 }
 
 /** One answer for a missing, unknown, expired or used ticket. */
