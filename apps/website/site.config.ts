@@ -43,6 +43,7 @@ export const links = {
   railway: 'https://railway.com/deploy/roster-1',
   design: `${repo}/blob/main/docs/how-it-works.md`,
   limits: `${repo}/blob/main/docs/how-it-works.md#what-roster-does-not-protect-against`,
+  passkeys: `${repo}/blob/main/docs/how-it-works.md#approving-with-a-passkey`,
 } as const;
 
 /** The image a link preview shows. One definition, used by every page. */

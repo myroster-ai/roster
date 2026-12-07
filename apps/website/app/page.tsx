@@ -169,6 +169,11 @@ function Writes() {
             answer, means no. An account your agents work in can be trusted once instead, until you
             take it back.
           </p>
+          <p className="mt-4 max-w-md text-lg leading-relaxed text-ink/75">
+            Add a passkey, and every change is approved on Roster’s own page with Touch ID, Face ID
+            or a security key: a step no assistant can take for you, even one that can read your
+            Roster token.
+          </p>
         </div>
         <ApprovalPrompt />
       </div>

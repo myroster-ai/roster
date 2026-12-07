@@ -97,8 +97,22 @@ function changePage(
      <table>${rows}</table>
      ${proof.passkey ? passkeyForm(ticket) : tokenForm(ticket, who)}
      <p class="note">Approve only if you asked your assistant for this just now. This link
-       works once and expires at ${timeOf(view.expiresAt)} UTC.</p>`
+       works once and expires at ${timeOf(view.expiresAt)} UTC.</p>
+     ${request.trustable ? trustNote(request.provider, request.alias, proof.passkey) : ''}`
   );
+}
+
+/**
+ * How to stop approving each change on this account, said where the person is
+ * doing it. The prompt has the same hint (write-gate.ts). Shown only where
+ * trust would skip the approval: a connector's own write tools.
+ */
+function trustNote(provider: string, alias: string, passkey: boolean): string {
+  return `<p class="note">Approving every change on this account? To let your assistant make
+       its changes here without asking, tell it:
+       <code>trust ${escapeHtml(provider)} ${escapeHtml(alias)}</code>.
+       ${passkey ? 'That asks for your passkey once. ' : ''}You can set it back to ask at any
+       time.</p>`;
 }
 
 function tokenForm(ticket: string, who: string): string {

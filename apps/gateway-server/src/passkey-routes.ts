@@ -215,7 +215,11 @@ export function createPasskeyRouter(
              op.kind === 'replace' ? ', in place of the ones it had before' : ''
            }.</p>
          <p>When your assistant asks for a change, it gives you a link to Roster's approval page,
-           and the page asks for this passkey. You can close this page.</p>`,
+           and the page asks for this passkey. You can close this page.</p>
+         <p class="note">For an account your agents make many changes in, approving each one
+           can be a lot. Tell your assistant to trust it (<code>trust linear work</code>, for
+           example): its own changes then go through without asking, and setting that asks for
+           this passkey once.</p>`,
       );
     }),
   );

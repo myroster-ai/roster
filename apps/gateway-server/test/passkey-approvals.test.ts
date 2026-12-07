@@ -168,6 +168,9 @@ describe('a person who approves with a passkey', () => {
     const { ticket, text } = await ask();
     expect(ticket).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(text).toContain('approves changes with a passkey');
+    // The assistant can offer the way out of approving each change.
+    expect(text).toContain('they can trust it');
+    expect(text).toContain('which they approve once with their passkey');
     expect(prompts).toEqual([]);
     expect(upstream.calls.length).toBe(before);
   });
@@ -179,6 +182,8 @@ describe('a person who approves with a passkey', () => {
     expect(res.status).toBe(200);
     expect(html).toContain('Approve with passkey');
     expect(html).toContain('data-passkey="approve"');
+    expect(html).toContain('<code>trust linear business</code>');
+    expect(html).toContain('That asks for your passkey once.');
     expect(html).not.toContain('name="token"');
     const policy = res.headers.get('Content-Security-Policy') ?? '';
     expect(policy).toMatch(/script-src 'sha256-[A-Za-z0-9+/=]+'/);
@@ -292,6 +297,8 @@ describe('a person who approves with a passkey', () => {
     });
     expect(res.isError).toBe(true);
     expect(res.text).toContain('approves changes with a passkey');
+    // Trust would not skip this one, so it is not offered.
+    expect(res.text).not.toContain('trust it');
     expect(prompts).toEqual([]);
   });
 

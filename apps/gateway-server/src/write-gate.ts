@@ -367,7 +367,14 @@ export class ElicitWriteConfirmer implements WriteConfirmer {
           `${lead} Give them this link: ${url} . It names the account and everything ` +
           `that will be sent. The change is made when they approve it there, not now, ` +
           `and they may decline. The link works once, for ${expiresInMinutes} minutes. ` +
-          `Do not open it yourself.`,
+          `Do not open it yourself.` +
+          // Someone approving each change on a page will want to know there is
+          // another way, as the prompt tells them.
+          (req.trustable
+            ? ` If they would rather not approve each change on the ${req.provider} account ` +
+              `"${req.alias}", tell them they can trust it: roster_set_account_mode with mode ` +
+              `"trusted", which they approve once${why === 'passkey' ? ' with their passkey' : ''}.`
+            : ''),
       };
     }
     // Fail CLOSED. Executing unconfirmed would restore exactly the behaviour
