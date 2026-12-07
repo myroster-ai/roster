@@ -66,11 +66,16 @@ export async function runPasskeyCli(
     return fail(err instanceof Error ? err.message : String(err));
   }
   if (!entries) {
-    return fail('ROSTER_TOKENS is not set. A passkey belongs to a person named there.');
+    return fail(
+      'Neither ROSTER_TOKENS nor ROSTER_TOKEN is set. A passkey belongs to a person named there.',
+    );
   }
   const entry = entries.find((candidate) => candidate.name === name);
   if (!entry) {
-    return fail(`No one is named "${name}" in ROSTER_TOKENS.`);
+    return fail(
+      `No one is named "${name}" in ROSTER_TOKENS (or ROSTER_TOKEN_NAME). ` +
+        `Known: ${entries.map((e) => e.name).join(', ')}.`,
+    );
   }
   if (!settings) {
     return fail(

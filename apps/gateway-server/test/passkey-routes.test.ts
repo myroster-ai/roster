@@ -46,7 +46,13 @@ beforeAll(async () => {
   });
   const app = express();
   app.use(express.json());
-  app.use(createPasskeyRouter(passkeys, (line) => reports.push(line)));
+  app.use(
+    createPasskeyRouter(
+      passkeys,
+      (line) => reports.push(line),
+      async () => ['linear work'],
+    ),
+  );
   server = await new Promise((resolve) => {
     const s = app.listen(0, '127.0.0.1', () => resolve(s));
   });
@@ -113,7 +119,17 @@ describe('the add page', () => {
     }
   });
 
+  it('lists the passkeys already registered, and the trusted accounts', async () => {
+    await store.removeAll(ALICE.ownerId, new Date());
+    await addPasskey(await link('add'), new SoftPasskey(), 'Desk key');
+    const html = await (await fetch(`${base}/passkeys/add?e=${await link('add')}`)).text();
+    expect(html).toContain('Already registered: <strong>Desk key</strong>');
+    expect(html).toContain('<code>linear work</code>');
+    expect(html).toContain('still make their own changes without asking');
+  });
+
   it('registers a passkey, once per link', async () => {
+    await store.removeAll(ALICE.ownerId, new Date());
     const e = await link('add');
     const res = await addPasskey(e, new SoftPasskey(), 'Work laptop');
     expect(res.status).toBe(200);
@@ -151,11 +167,9 @@ describe('the add page', () => {
 });
 
 describe('the reset page', () => {
-  it('lists what it would remove, and removes it only when the button is pressed', async () => {
+  it('lists what it would remove, removes it when the button is pressed, and works once', async () => {
     await store.removeAll(ALICE.ownerId, new Date());
     await addPasskey(await link('add'), new SoftPasskey(), 'Old phone');
-    // A link dates itself to the millisecond; registrations above are earlier.
-    await new Promise((resolve) => setTimeout(resolve, 5));
     const r = await link('reset');
 
     const page = await fetch(`${base}/passkeys/reset?r=${r}`);
@@ -169,6 +183,12 @@ describe('the reset page', () => {
     expect(res.status).toBe(200);
     expect(await res.text()).toContain('Removed one passkey');
     expect(await store.hasAny(ALICE.ownerId)).toBe(false);
+
+    await addPasskey(await link('add'), new SoftPasskey(), 'New phone');
+    const again = await form('/passkeys/reset', { r });
+    expect(again.status).toBe(400);
+    expect(await again.text()).toContain('This link has been used');
+    expect(await store.hasAny(ALICE.ownerId)).toBe(true);
   });
 
   it('does not open with an add link, and refuses a post from another site', async () => {

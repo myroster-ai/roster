@@ -200,7 +200,18 @@ export function createApp(opts: AppOptions): {
   // well-known addresses have to be, and ahead of the routes that need them.
   if (signIn) app.use(createSignInRouter(signIn));
   if (approvals) app.use(createApprovalRouter(approvals, passkeys, log));
-  if (passkeys) app.use(createPasskeyRouter(passkeys, log));
+  if (passkeys) {
+    const { accounts } = opts.deps;
+    // The add page lists them: trusted accounts keep making their own changes
+    // without asking, passkey or not.
+    const trusted = async (ownerId: string): Promise<string[]> =>
+      accounts
+        ? (await accounts.listAccounts(ownerId))
+            .filter((a) => a.writeMode === 'trusted')
+            .map((a) => `${a.provider} ${a.alias}`)
+        : [];
+    app.use(createPasskeyRouter(passkeys, log, trusted));
+  }
 
   // GET and DELETE matter now that sessions exist: GET carries the
   // server→client stream an elicitation may travel on, and DELETE lets a client

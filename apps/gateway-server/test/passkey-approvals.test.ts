@@ -246,6 +246,21 @@ describe('a person who approves with a passkey', () => {
     expect(upstream.calls.length).toBe(before);
   });
 
+  it('takes no decision it was not given, so a missing one is never an approval', async () => {
+    const before = upstream.calls.length;
+    const { ticket } = await ask();
+    const credential = await passkeyAnswer(ticket);
+    for (const decision of [undefined, '', 'yes']) {
+      const fields: Record<string, string> = { t: ticket, credential };
+      if (decision !== undefined) fields.decision = decision;
+      const res = await post(fields);
+      expect(res.status).toBe(400);
+      expect(await res.text()).toContain('Choose Approve or Decline. Nothing was changed.');
+    }
+    expect(upstream.calls.length).toBe(before);
+    expect(approvals.peek(ticket)).toBeDefined();
+  });
+
   it('gives no challenge to a request from another site', async () => {
     const { ticket } = await ask();
     const res = await fetch(`${base}/approve/passkey-options`, {
@@ -298,5 +313,42 @@ describe('wiring', () => {
     expect(() =>
       createApp({ resolver, deps: { passkeys: store }, approvals, passkeys }),
     ).not.toThrow();
+  });
+});
+
+describe('when the passkey store fails', () => {
+  it('answers the approval page with an error page, and the process carries on', async () => {
+    const reports: string[] = [];
+    const approvals = new WriteApprovals({ publicOrigin: ORIGIN, key: KEY, entries: ENTRIES });
+    const broken = new InMemoryPasskeyStore();
+    broken.hasAny = () => Promise.reject(new Error('connection refused'));
+    const passkeys = new ApproverPasskeys({
+      store: broken,
+      publicOrigin: ORIGIN,
+      signInKey: KEY,
+      entries: ENTRIES,
+    });
+    const app = express();
+    app.use(createApprovalRouter(approvals, passkeys, (line) => reports.push(line)));
+    const server: HttpServer = await new Promise((resolve) => {
+      const s = app.listen(0, '127.0.0.1', () => resolve(s));
+    });
+    try {
+      const { url } = approvals.offer(ALICE.ownerId, {
+        provider: 'linear',
+        alias: 'business',
+        accountEmail: null,
+        tool: 'linear_create_issue',
+        args: {},
+        perform: async () => ({ ok: true, detail: '' }),
+      });
+      const port = (server.address() as AddressInfo).port;
+      const res = await fetch(`http://127.0.0.1:${port}/approve${new URL(url).search}`);
+      expect(res.status).toBe(500);
+      expect(await res.text()).toContain('Nothing was changed');
+      expect(reports.at(-1)).toContain('GET /approve failed (Error: connection refused)');
+    } finally {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
   });
 });

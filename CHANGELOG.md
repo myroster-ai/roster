@@ -30,6 +30,8 @@ always listed under "Changed" or "Removed" with what to do about them.
   approval page, and not by answering the prompt from a client of its own.
 - A failure while serving the approval page now answers with an error page
   instead of stopping the process.
+- The approval page no longer reads a post without a decision as an approval:
+  anything but Approve or Decline is refused, and nothing is changed.
 
 ### Upgrading
 

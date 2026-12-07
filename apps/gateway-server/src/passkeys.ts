@@ -22,11 +22,11 @@
  * otherwise register a passkey of its own (software can act as an
  * authenticator) before the person did and approve everything from then on,
  * or remove the person's and go back to approving with the token. A link is
- * signed and lasts fifteen minutes. An "add" link registers one passkey (the
- * store refuses its id a second time); a "reset" link removes only passkeys
- * registered before it was made, so using it again later removes nothing new.
- * Making a link needs no database, so the operator can make one anywhere the
- * three settings it reads are available (see docs/deployment.md).
+ * signed, lasts fifteen minutes and works once: an "add" link registers one
+ * passkey (the store refuses its id a second time), and a "reset" link removes
+ * the person's passkeys once (the store records it in the audit log). Making a
+ * link needs no database, so the operator can make one anywhere the three
+ * settings it reads are available (see docs/deployment.md).
  *
  * CHALLENGES. Each request for a passkey carries a fresh random challenge, kept
  * here for five minutes and spent on first use, so a captured response cannot
@@ -48,7 +48,7 @@ import {
 } from '@simplewebauthn/server';
 import {
   PasskeyAlreadyRegisteredError,
-  PasskeyEnrollmentUsedError,
+  PasskeyLinkUsedError,
   type PasskeyStore,
   type StoredPasskey,
 } from '@roster/db';
@@ -87,17 +87,16 @@ function linkKey(signInKey: Uint8Array): Uint8Array {
  * ("reset").
  *
  * Made by the operator's `roster passkey <name>` command with the sign-in key
- * the server has. Nothing is stored: the link is signed. It carries the moment
- * it was made, in milliseconds, which is what a reset compares against.
+ * the server has. Nothing is stored when it is made: the link is signed, and
+ * its id is what the store keeps once it has been used.
  */
 export async function makeOperatorLink(
   kind: LinkKind,
   opts: { signInKey: Uint8Array; publicOrigin: string; entry: TokenEntry; now?: () => number },
 ): Promise<{ url: string; expiresInMinutes: number }> {
   const origin = new URL(opts.publicOrigin).origin;
-  const nowMs = (opts.now ?? Date.now)();
-  const nowSeconds = Math.floor(nowMs / 1000);
-  const token = await new SignJWT({ use: LINK_USE[kind], at: nowMs })
+  const nowSeconds = Math.floor((opts.now ?? Date.now)() / 1000);
+  const token = await new SignJWT({ use: LINK_USE[kind] })
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuer(origin)
     .setSubject(opts.entry.name)
@@ -111,14 +110,14 @@ export async function makeOperatorLink(
   };
 }
 
-/** A genuine, current operator link: whose it is, its id, and when it was made. */
+/** A genuine, current operator link: whose it is, and its id. */
 export interface OperatorLink {
   entry: TokenEntry;
   id: string;
-  madeAt: Date;
 }
 
 export type RegisterResult = { ok: true; label: string } | { ok: false; reason: string };
+export type ResetResult = { ok: true; removed: number } | { ok: false; reason: string };
 
 export interface ApproverPasskeysOptions {
   store: PasskeyStore;
@@ -173,16 +172,16 @@ export class ApproverPasskeys {
         algorithms: ['HS256'],
         issuer: this.publicOrigin,
         currentDate: new Date(this.now()),
-        requiredClaims: ['sub', 'exp', 'jti', 'use', 'at'],
+        requiredClaims: ['sub', 'exp', 'jti', 'use'],
       }));
     } catch {
       return undefined;
     }
     if (payload.use !== LINK_USE[kind]) return undefined;
-    if (typeof payload.jti !== 'string' || typeof payload.at !== 'number') return undefined;
+    if (typeof payload.jti !== 'string') return undefined;
     // A person taken out of ROSTER_TOKENS since the link was made gets nothing.
     const entry = this.entries.find((candidate) => candidate.name === payload.sub);
-    return entry ? { entry, id: payload.jti, madeAt: new Date(payload.at) } : undefined;
+    return entry ? { entry, id: payload.jti } : undefined;
   }
 
   /** What the browser needs to create a passkey for this link. */
@@ -193,8 +192,10 @@ export class ApproverPasskeys {
       rpID: this.rpID,
       userName: link.entry.name,
       userDisplayName: `${link.entry.name} (Roster)`,
-      // Stable per person, so a device that already holds one of their
-      // passkeys for this Roster replaces it rather than adding a second.
+      // Stable per person, so the device files this passkey under the same
+      // account as their others. A device that already holds a live one is
+      // refused by `excludeCredentials` below; one left behind by a reset is
+      // replaced.
       userID: new TextEncoder().encode(link.entry.ownerId),
       attestationType: 'none',
       excludeCredentials: existing.map((p) => ({ id: p.credentialId, transports: p.transports })),
@@ -239,8 +240,13 @@ export class ApproverPasskeys {
         enrollmentId: link.id,
       });
     } catch (err) {
-      if (err instanceof PasskeyEnrollmentUsedError) {
-        return { ok: false, reason: 'This link has been used. Ask for a new one.' };
+      if (err instanceof PasskeyLinkUsedError) {
+        return {
+          ok: false,
+          reason:
+            'This link has been used. If it was not you who used it, ask whoever runs ' +
+            'Roster to reset your passkeys.',
+        };
       }
       if (err instanceof PasskeyAlreadyRegisteredError) {
         return { ok: false, reason: 'This passkey is registered already.' };
@@ -251,20 +257,24 @@ export class ApproverPasskeys {
     return { ok: true, label: name };
   }
 
-  /** The passkeys a reset link would remove: those registered before it was made. */
-  async resetPreview(link: OperatorLink): Promise<StoredPasskey[]> {
-    return (await this.store.list(link.entry.ownerId)).filter((p) => p.createdAt < link.madeAt);
+  /** The person's passkeys, as a link's page lists them. */
+  passkeysOf(link: OperatorLink): Promise<StoredPasskey[]> {
+    return this.store.list(link.entry.ownerId);
   }
 
-  /** Remove the passkeys registered before the reset link was made. Returns how many. */
-  async reset(link: OperatorLink): Promise<number> {
-    const removed = await this.store.removeAll(
-      link.entry.ownerId,
-      new Date(this.now()),
-      link.madeAt,
-    );
+  /** Remove the person's passkeys, once per reset link. */
+  async reset(link: OperatorLink): Promise<ResetResult> {
+    let removed: number;
+    try {
+      removed = await this.store.removeAll(link.entry.ownerId, new Date(this.now()), link.id);
+    } catch (err) {
+      if (err instanceof PasskeyLinkUsedError) {
+        return { ok: false, reason: 'This link has been used. Nothing was removed.' };
+      }
+      throw err;
+    }
     this.onEvent(`passkeys: ${link.entry.name}'s passkeys were reset (${removed} removed)`);
-    return removed;
+    return { ok: true, removed };
   }
 
   /**

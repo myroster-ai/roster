@@ -53,17 +53,7 @@ import type {
 import { auditLog, connectedAccounts, type ConnectedAccount } from './schema';
 import type { RosterDb } from './client';
 import { inOwnerScope, type Tx } from './owner-scope';
-
-/** Postgres unique-violation SQLSTATE. */
-const UNIQUE_VIOLATION = '23505';
-
-/** Thrown when the DB rejects a write that the pre-check thought was safe. */
-export class DirectoryUniqueViolationError extends Error {
-  constructor(readonly constraintName: string) {
-    super(`unique violation: ${constraintName}`);
-    this.name = 'DirectoryUniqueViolationError';
-  }
-}
+import { asUniqueViolation, DirectoryUniqueViolationError } from './query-errors';
 
 function toDomain(row: ConnectedAccount): StoredAccount {
   return {
@@ -89,21 +79,6 @@ function toDomain(row: ConnectedAccount): StoredAccount {
 
 function expiryToColumn(epochMs: number | null): Date | null {
   return epochMs === null ? null : new Date(epochMs);
-}
-
-/** Postgres driver errors are untyped; pull out SQLSTATE + constraint safely. */
-export function asUniqueViolation(err: unknown): DirectoryUniqueViolationError | null {
-  if (typeof err !== 'object' || err === null) return null;
-  const e = err as { code?: unknown; constraint_name?: unknown; constraint?: unknown };
-  if (e.code !== UNIQUE_VIOLATION) return null;
-  // Fall back to 'unknown', NOT the table name: a caller distinguishing
-  // alias-taken from account-already-connected would otherwise match a plausible
-  // looking string and silently mis-handle the case.
-  const name =
-    (typeof e.constraint_name === 'string' && e.constraint_name) ||
-    (typeof e.constraint === 'string' && e.constraint) ||
-    'unknown';
-  return new DirectoryUniqueViolationError(name);
 }
 
 export class PostgresAccountDirectory implements AccountDirectory {

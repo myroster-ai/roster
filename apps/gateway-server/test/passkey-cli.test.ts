@@ -55,7 +55,7 @@ describe('roster passkey', () => {
 
   it('refuses without the settings a link needs', async () => {
     const noTokens = await runPasskeyCli(['alice'], { ...ENV, ROSTER_TOKENS: '' });
-    expect(noTokens.stderr[0]).toContain('ROSTER_TOKENS is not set');
+    expect(noTokens.stderr[0]).toContain('Neither ROSTER_TOKENS nor ROSTER_TOKEN is set');
     const noSignIn = await runPasskeyCli(['alice'], { ...ENV, ROSTER_SIGN_IN_KEY: '' });
     expect(noSignIn.stderr[0]).toContain('Set ROSTER_SIGN_IN_KEY and ROSTER_PUBLIC_URL');
     const badUrl = await runPasskeyCli(['alice'], { ...ENV, ROSTER_PUBLIC_URL: 'http://x' });

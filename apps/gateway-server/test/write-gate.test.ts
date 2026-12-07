@@ -682,6 +682,28 @@ describe('ElicitWriteConfirmer — the prompt a real client renders', () => {
       expect(offered).toHaveLength(0);
     });
 
+    it('sends the change to the page when a passkey was registered while the prompt was open', async () => {
+      const { server, calls } = fakeServer('accept');
+      const { approvals, offered } = pages();
+      let registered = false;
+      const confirmer = new ElicitWriteConfirmer(
+        server,
+        undefined,
+        { approvals, ownerId: 'owner-1' },
+        async () => registered,
+      );
+      // The person registers a passkey while the prompt is on screen.
+      server.elicitInput = async (...args: Parameters<typeof server.elicitInput>) => {
+        calls.push(args[0] as never);
+        registered = true;
+        return { action: 'accept' };
+      };
+      const decision = await confirmer.confirm({ ...REQ, perform });
+      expect(decision.approved).toBe(false);
+      expect(decision.reason).toContain('approves changes with a passkey');
+      expect(offered).toHaveLength(1);
+    });
+
     it('asks in the prompt as before for a person without one', async () => {
       const { server, calls } = fakeServer('accept');
       const { approvals, offered } = pages();

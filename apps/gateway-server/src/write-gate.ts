@@ -226,6 +226,14 @@ export function confirmationMessage(req: WriteRequest): string {
   ].join('\n');
 }
 
+/** When it cannot be told whether the person approves with a passkey. */
+const CANNOT_TELL_HOW: WriteDecision = {
+  approved: false,
+  reason:
+    'Roster could not check how this person approves changes, so nothing was ' +
+    'changed. Try again in a moment.',
+};
+
 /**
  * Confirmer that asks the human through the MCP client.
  *
@@ -262,19 +270,19 @@ export class ElicitWriteConfirmer implements WriteConfirmer {
     return caps?.elicitation !== undefined;
   }
 
-  async confirm(req: WriteRequest): Promise<WriteDecision> {
-    let passkey: boolean;
+  /** Whether this person approves with a passkey; undefined when it cannot be told. */
+  private async passkeyCheck(): Promise<boolean | undefined> {
     try {
-      passkey = (await this.passkeyRequired?.()) ?? false;
+      return (await this.passkeyRequired?.()) ?? false;
     } catch {
-      // Not knowing must not become the prompt the passkey replaced.
-      return {
-        approved: false,
-        reason:
-          'Roster could not check how this person approves changes, so nothing was ' +
-          'changed. Try again in a moment.',
-      };
+      return undefined;
     }
+  }
+
+  async confirm(req: WriteRequest): Promise<WriteDecision> {
+    const passkey = await this.passkeyCheck();
+    // Not knowing must not become the prompt the passkey replaced.
+    if (passkey === undefined) return CANNOT_TELL_HOW;
     // A passkey is asked for on the page only. The prompt is not offered to
     // this person at all: an assistant running its own client could answer it.
     if (passkey) return this.onThePage(req, 'passkey');
@@ -336,11 +344,17 @@ export class ElicitWriteConfirmer implements WriteConfirmer {
         reason: result.action === 'decline' ? 'The user declined this write.' : 'Cancelled.',
       };
     }
+    // A passkey registered while the prompt was open (it can wait four
+    // minutes) takes over: the accept came from the prompt the passkey
+    // replaces, so the change goes to the page instead.
+    const passkeyNow = await this.passkeyCheck();
+    if (passkeyNow === undefined) return CANNOT_TELL_HOW;
+    if (passkeyNow) return this.onThePage(req, 'passkey');
     // Reaching here means action === 'accept', which IS the approval. The
-    // fail-closed property is unchanged and lives in the check above: decline,
-    // cancel, an unrecognised action, a transport error, a timeout, or a client
-    // without elicitation all refuse. The only path to true is a human pressing
-    // Accept on a prompt that named the account and the arguments.
+    // fail-closed property is unchanged and lives in the checks above: decline,
+    // cancel, an unrecognised action, a transport error, a timeout, a client
+    // without elicitation, or a passkey all refuse. The only path to true is a
+    // human pressing Accept on a prompt that named the account and the arguments.
     return { approved: true };
   }
 
@@ -377,8 +391,8 @@ export class ElicitWriteConfirmer implements WriteConfirmer {
         why === 'passkey'
           ? `This person approves changes only with a passkey, on Roster's approval page, ` +
             `and this Roster has no approval page (its sign-in is off). Nothing was changed. ` +
-            `The operator can turn sign-in on, or remove the passkey with ` +
-            `"roster passkey <name> --reset".`
+            `The operator can turn sign-in back on; removing the passkey ` +
+            `("roster passkey <name> --reset") needs sign-in on as well.`
           : `This client cannot show a confirmation prompt (no MCP elicitation support), ` +
             `so Roster will not perform writes through it. Read-only tools still work.`,
     };

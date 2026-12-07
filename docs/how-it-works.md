@@ -318,12 +318,11 @@ passkey too.
   Only a link made with the server's sign-in key registers a passkey: an
   assistant holding your token could otherwise register one of its own first.
 - A lost passkey is removed with `roster passkey <name> --reset`, which prints
-  a link that removes the person's passkeys after a confirmation. It removes
-  only passkeys registered before it was made, so it cannot be used again
-  later to remove a new one.
-- Trusted accounts still run their own write tools without asking. Check which
-  accounts are trusted when you register a passkey; trusting one afterwards
-  asks for the passkey.
+  a link that removes the person's passkeys after a confirmation. It works
+  once, so it cannot be used again later to remove a new one.
+- Trusted accounts still run their own write tools without asking. The page
+  that registers a passkey lists them; trusting one afterwards, or setting one
+  back to `ask`, asks for the passkey.
 - A passkey's answer works once, for the change it was asked for, for 5
   minutes, and only from this Roster's address. One that belongs to someone
   else, or that was given without your face, finger or PIN, is refused, and so

@@ -60,13 +60,19 @@ export const PASSKEY_SCRIPT = `(() => {
     return btoa(s).replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/, '');
   };
   const ids = (list) => (list || []).map((c) => ({ ...c, id: bytes(c.id) }));
+  // Which button: from its own click, which every browser fires before the
+  // submit (Enter included). SubmitEvent.submitter is missing in older Safari.
+  let chosen = '';
+  for (const button of form.querySelectorAll('button[type=submit]')) {
+    button.addEventListener('click', () => { chosen = button.value; });
+  }
   let busy = false;
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     if (busy) return;
     busy = true;
     const decision = form.querySelector('input[name=decision]');
-    if (decision) decision.value = (event.submitter && event.submitter.value) || '';
+    if (decision) decision.value = chosen;
     say('Waiting for your passkey…');
     try {
       const res = await fetch(form.dataset.options, {
@@ -137,13 +143,42 @@ function linkExpired(res: Response): void {
   );
 }
 
-function addPage(link: string, enrollment: OperatorLink, problem?: string): string {
+/** What the add page shows besides its form: who has what already. */
+interface AddContext {
+  existing: StoredPasskey[];
+  /** "provider alias" of each account the person set to trusted. */
+  trusted: string[];
+}
+
+const day = (d: Date | null): string => (d ? d.toISOString().slice(0, 10) : 'never');
+
+function addPage(
+  link: string,
+  enrollment: OperatorLink,
+  context: AddContext,
+  problem?: string,
+): string {
+  const existing =
+    context.existing.length === 0
+      ? ''
+      : `<p>Already registered: ${context.existing
+          .map((p) => `<strong>${escapeHtml(p.label)}</strong> (added ${day(p.createdAt)})`)
+          .join(', ')}. If you do not recognise one, ask whoever runs Roster to reset them.</p>`;
+  const trusted =
+    context.trusted.length === 0
+      ? `<p>None of your accounts is trusted, so every change will ask for the passkey.</p>`
+      : `<p>Accounts set to trusted still make their own changes without asking:
+         ${context.trusted.map((a) => `<code>${escapeHtml(a)}</code>`).join(', ')}. To have one
+         ask again, set it back to ask once the passkey is added; that asks for the passkey.</p>`;
   return (
     (problem ? `<p class="error" role="alert">${escapeHtml(problem)}</p>` : '') +
     `<p>This adds a passkey to the Roster of <strong>${escapeHtml(enrollment.entry.name)}</strong>.</p>
-     <p>From then on, every change you approve, from any assistant, is approved on Roster's
-       approval page with this passkey. Your Roster token and your assistant's prompt no longer
-       approve changes, so an assistant that can read your token still cannot approve its own.</p>
+     <p>From then on, every change you would approve, from any assistant, is approved on
+       Roster's approval page with this passkey. Your Roster token and your assistant's prompt
+       no longer approve changes, so an assistant that can read your token still cannot
+       approve its own.</p>
+     ${trusted}
+     ${existing}
      <form method="post" action="/passkeys/add" data-passkey="register"
            data-options="/passkeys/add/options" data-ref="${escapeHtml(link)}">
        <input type="hidden" name="${LINK_PARAM.add}" value="${escapeHtml(link)}">
@@ -161,8 +196,14 @@ function addPage(link: string, enrollment: OperatorLink, problem?: string): stri
 export function createPasskeyRouter(
   passkeys: ApproverPasskeys,
   report?: (line: string) => void,
+  /** The person's trusted accounts, as "provider alias", for the add page. */
+  trustedAccounts: (ownerId: string) => Promise<string[]> = async () => [],
 ): Router {
   const router = Router();
+  const addContext = async (link: OperatorLink): Promise<AddContext> => ({
+    existing: await passkeys.passkeysOf(link),
+    trusted: await trustedAccounts(link.entry.ownerId),
+  });
   const page = (handler: (req: Request, res: Response) => Promise<void>) =>
     guarded(handler, failedPage, report);
   const json = (handler: (req: Request, res: Response) => Promise<void>) =>
@@ -177,7 +218,14 @@ export function createPasskeyRouter(
         linkExpired(res);
         return;
       }
-      send(res, 200, 'Add a passkey', addPage(link, enrollment), '', PASSKEY_SCRIPT);
+      send(
+        res,
+        200,
+        'Add a passkey',
+        addPage(link, enrollment, await addContext(enrollment)),
+        '',
+        PASSKEY_SCRIPT,
+      );
     }),
   );
 
@@ -222,7 +270,12 @@ export function createPasskeyRouter(
           res,
           400,
           'Add a passkey',
-          addPage(link, enrollment, `${result.reason} Nothing was added.`),
+          addPage(
+            link,
+            enrollment,
+            await addContext(enrollment),
+            `${result.reason} Nothing was added.`,
+          ),
           '',
           PASSKEY_SCRIPT,
         );
@@ -253,7 +306,7 @@ export function createPasskeyRouter(
         res,
         200,
         'Remove passkeys',
-        resetPage(link, reset, await passkeys.resetPreview(reset)),
+        resetPage(link, reset, await passkeys.passkeysOf(reset)),
         '',
       );
     }),
@@ -273,7 +326,12 @@ export function createPasskeyRouter(
         linkExpired(res);
         return;
       }
-      const removed = await passkeys.reset(reset);
+      const result = await passkeys.reset(reset);
+      if (!result.ok) {
+        send(res, 400, 'Not removed', `<p>${escapeHtml(result.reason)}</p>`);
+        return;
+      }
+      const { removed } = result;
       send(
         res,
         200,
@@ -291,13 +349,15 @@ export function createPasskeyRouter(
   return router;
 }
 
-/** What a reset link would remove, and the button that removes it. No passkey needed: the link is the operator's. */
+/**
+ * What a reset link would remove, and the button that removes it. No passkey
+ * is asked for: the link is the operator's, and it works once.
+ */
 function resetPage(link: string, reset: OperatorLink, passkeys: StoredPasskey[]): string {
   if (passkeys.length === 0) {
     return `<p>The Roster of <strong>${escapeHtml(reset.entry.name)}</strong> has no passkeys
-      this link could remove. Nothing to do.</p>`;
+      to remove. Nothing to do.</p>`;
   }
-  const day = (d: Date | null) => (d ? d.toISOString().slice(0, 10) : 'never');
   const rows = passkeys
     .map(
       (p) =>

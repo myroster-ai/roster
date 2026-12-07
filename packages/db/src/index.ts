@@ -7,4 +7,4 @@ export * from './rls-posture';
 export * from './client-registry';
 export * from './passkey-store';
 export * from './migrate';
-export * from './query-errors';
+export { DirectoryUniqueViolationError, driverErrors, toDriverError } from './query-errors';

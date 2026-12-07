@@ -10,9 +10,9 @@
  * clauses below. Rows are never deleted: removing passkeys sets `removed_at`.
  */
 
-import { and, eq, isNull, lt, sql } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import type { RosterDb } from './client';
-import { asUniqueViolation } from './account-directory';
+import { asUniqueViolation } from './query-errors';
 import { inOwnerScope } from './owner-scope';
 import { approverPasskeys, auditLog } from './schema';
 
@@ -39,11 +39,11 @@ export interface NewPasskey {
   enrollmentId: string;
 }
 
-/** The link was used already: it registered a passkey before. */
-export class PasskeyEnrollmentUsedError extends Error {
+/** An operator's link was used already: it registered a passkey, or removed them, before. */
+export class PasskeyLinkUsedError extends Error {
   constructor() {
-    super('This link has been used. Ask for a new one.');
-    this.name = 'PasskeyEnrollmentUsedError';
+    super('This link has been used.');
+    this.name = 'PasskeyLinkUsedError';
   }
 }
 
@@ -63,7 +63,7 @@ export interface PasskeyStore {
   /**
    * Keep a newly registered passkey.
    *
-   * @throws PasskeyEnrollmentUsedError when its link registered one before.
+   * @throws PasskeyLinkUsedError when its link registered one before.
    * @throws PasskeyAlreadyRegisteredError when the passkey is here already.
    */
   add(passkey: NewPasskey): Promise<void>;
@@ -75,13 +75,19 @@ export interface PasskeyStore {
    */
   recordUse(ownerId: string, credentialId: string, signCount: number, at: Date): Promise<boolean>;
   /**
-   * Remove the person's passkeys, or only those registered before
-   * `createdBefore`. Returns how many were live and are now removed.
+   * Remove all of the person's passkeys. Returns how many were live.
+   *
+   * With `linkId`, the id of the operator's reset link, it works once per
+   * link: the link is recorded in the audit log in the same transaction.
+   *
+   * @throws PasskeyLinkUsedError when that link removed passkeys before.
    */
-  removeAll(ownerId: string, at: Date, createdBefore?: Date): Promise<number>;
+  removeAll(ownerId: string, at: Date, linkId?: string): Promise<number>;
 }
 
 const ENROLLMENT_UQ = 'approver_passkeys_enrollment_uq';
+/** The audit action for removed passkeys, which also records a reset link as spent. */
+const REMOVED = 'passkey.removed';
 const CREDENTIAL_UQ = 'approver_passkeys_credential_uq';
 
 type PasskeyRow = typeof approverPasskeys.$inferSelect;
@@ -149,7 +155,7 @@ export class PostgresPasskeyStore implements PasskeyStore {
       });
     } catch (err) {
       const unique = asUniqueViolation(err);
-      if (unique?.constraintName === ENROLLMENT_UQ) throw new PasskeyEnrollmentUsedError();
+      if (unique?.constraintName === ENROLLMENT_UQ) throw new PasskeyLinkUsedError();
       if (unique?.constraintName === CREDENTIAL_UQ) throw new PasskeyAlreadyRegisteredError();
       throw err;
     }
@@ -174,22 +180,33 @@ export class PostgresPasskeyStore implements PasskeyStore {
     });
   }
 
-  async removeAll(ownerId: string, at: Date, createdBefore?: Date): Promise<number> {
+  async removeAll(ownerId: string, at: Date, linkId?: string): Promise<number> {
     return inOwnerScope(this.db, ownerId, async (tx) => {
+      if (linkId) {
+        const used = await tx
+          .select({ one: sql<number>`1` })
+          .from(auditLog)
+          .where(
+            and(
+              eq(auditLog.ownerId, ownerId),
+              eq(auditLog.action, REMOVED),
+              sql`${auditLog.detail} ->> 'link' = ${linkId}`,
+            ),
+          )
+          .limit(1);
+        if (used.length > 0) throw new PasskeyLinkUsedError();
+      }
       const removed = await tx
         .update(approverPasskeys)
         .set({ removedAt: at })
-        .where(
-          createdBefore
-            ? and(this.mine(ownerId), lt(approverPasskeys.createdAt, createdBefore))
-            : this.mine(ownerId),
-        )
+        .where(this.mine(ownerId))
         .returning({ id: approverPasskeys.id });
-      if (removed.length > 0) {
+      // A link is recorded even when there was nothing to remove: it is spent.
+      if (removed.length > 0 || linkId) {
         await tx.insert(auditLog).values({
           ownerId,
-          action: 'passkey.removed',
-          detail: { count: removed.length },
+          action: REMOVED,
+          detail: linkId ? { count: removed.length, link: linkId } : { count: removed.length },
         });
       }
       return removed.length;
@@ -206,6 +223,7 @@ interface MemoryRow extends StoredPasskey {
 /** In-memory store for dev and tests. Same contract, no persistence. */
 export class InMemoryPasskeyStore implements PasskeyStore {
   private readonly rows: MemoryRow[] = [];
+  private readonly spentResetLinks = new Set<string>();
 
   private mine(ownerId: string): MemoryRow[] {
     return this.rows.filter((row) => row.ownerId === ownerId && row.removedAt === null);
@@ -225,7 +243,7 @@ export class InMemoryPasskeyStore implements PasskeyStore {
   async add(passkey: NewPasskey): Promise<void> {
     // Across removed rows too, as the unique indexes are.
     if (this.rows.some((row) => row.enrollmentId === passkey.enrollmentId)) {
-      throw new PasskeyEnrollmentUsedError();
+      throw new PasskeyLinkUsedError();
     }
     if (this.rows.some((row) => row.credentialId === passkey.credentialId)) {
       throw new PasskeyAlreadyRegisteredError();
@@ -252,11 +270,11 @@ export class InMemoryPasskeyStore implements PasskeyStore {
     return true;
   }
 
-  async removeAll(ownerId: string, at: Date, createdBefore?: Date): Promise<number> {
-    const live = this.mine(ownerId).filter(
-      (row) => !createdBefore || row.createdAt < createdBefore,
-    );
+  async removeAll(ownerId: string, at: Date, linkId?: string): Promise<number> {
+    if (linkId && this.spentResetLinks.has(linkId)) throw new PasskeyLinkUsedError();
+    const live = this.mine(ownerId);
     for (const row of live) row.removedAt = at;
+    if (linkId) this.spentResetLinks.add(linkId);
     return live.length;
   }
 }

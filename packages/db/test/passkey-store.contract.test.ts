@@ -12,7 +12,7 @@ import {
   createDb,
   InMemoryPasskeyStore,
   PasskeyAlreadyRegisteredError,
-  PasskeyEnrollmentUsedError,
+  PasskeyLinkUsedError,
   PostgresPasskeyStore,
   type DbHandle,
   type NewPasskey,
@@ -139,11 +139,11 @@ for (const impl of impls) {
       await store.add(passkey);
       await expect(
         store.add(newPasskey({ enrollmentId: passkey.enrollmentId })),
-      ).rejects.toBeInstanceOf(PasskeyEnrollmentUsedError);
+      ).rejects.toBeInstanceOf(PasskeyLinkUsedError);
       await store.removeAll(OWNER_A, new Date());
       await expect(
         store.add(newPasskey({ enrollmentId: passkey.enrollmentId })),
-      ).rejects.toBeInstanceOf(PasskeyEnrollmentUsedError);
+      ).rejects.toBeInstanceOf(PasskeyLinkUsedError);
     });
 
     it('refuses the same passkey twice', async () => {
@@ -173,12 +173,18 @@ for (const impl of impls) {
       expect(await store.recordUse(OWNER_A, passkey.credentialId, 1, new Date())).toBe(false);
     });
 
-    it('removes only the passkeys registered before a given moment, when asked to', async () => {
+    it('removes with a reset link once, even when there was nothing to remove', async () => {
       await store.add(newPasskey({ label: 'old' }));
-      const cutoff = new Date(Date.now() + 1000);
-      expect(await store.removeAll(OWNER_A, new Date(), new Date(0))).toBe(0);
-      expect(await store.removeAll(OWNER_A, new Date(), cutoff)).toBe(1);
-      expect(await store.hasAny(OWNER_A)).toBe(false);
+      expect(await store.removeAll(OWNER_A, new Date(), 'reset-1')).toBe(1);
+      await store.add(newPasskey({ label: 'new' }));
+      await expect(store.removeAll(OWNER_A, new Date(), 'reset-1')).rejects.toBeInstanceOf(
+        PasskeyLinkUsedError,
+      );
+      expect((await store.list(OWNER_A)).map((p) => p.label)).toEqual(['new']);
+      expect(await store.removeAll(OWNER_B, new Date(), 'reset-2')).toBe(0);
+      await expect(store.removeAll(OWNER_B, new Date(), 'reset-2')).rejects.toBeInstanceOf(
+        PasskeyLinkUsedError,
+      );
     });
 
     it("removes all of one person's passkeys, and no one else's", async () => {

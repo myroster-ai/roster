@@ -59,10 +59,10 @@ function timeOf(epochMs: number): string {
   return new Date(epochMs).toISOString().slice(11, 16);
 }
 
-/** Everything the person decides on, and the form. */
 /** How the person proves it is them: a passkey, or their token (or this browser). */
 type Proof = { passkey: true } | { passkey: false; approver: TokenEntry | undefined };
 
+/** Everything the person decides on, and the form. */
 function changePage(
   ticket: string,
   view: PendingChangeView,
@@ -193,6 +193,8 @@ export function createApprovalRouter(
   const router = Router();
   const page = (handler: (req: Request, res: Response) => Promise<void>) =>
     guarded(handler, failedPage, report);
+  const json = (handler: (req: Request, res: Response) => Promise<void>) =>
+    guarded(handler, failedJson, report);
   /** Asked of the change, never of the browser: whose is it, and do they use a passkey? */
   const needsPasskey = async (view: PendingChangeView): Promise<boolean> =>
     passkeys ? passkeys.required(view.ownerId) : false;
@@ -230,24 +232,20 @@ export function createApprovalRouter(
 
   router.post(
     '/approve/passkey-options',
-    guarded(
-      async (req: Request, res: Response) => {
-        if (!passkeys || !postedFromHere(req, approvals.publicOrigin)) {
-          res.status(403).json({ error: 'Only from its own page.' });
-          return;
-        }
-        const ticket = refFrom(req);
-        const view = approvals.peek(ticket);
-        const options = view && (await passkeys.approvalOptions(view.ownerId, ticket));
-        if (!options) {
-          res.status(400).json({ error: 'This link is no longer valid.' });
-          return;
-        }
-        res.set('Cache-Control', 'no-store').json(options);
-      },
-      failedJson,
-      report,
-    ),
+    json(async (req: Request, res: Response) => {
+      if (!passkeys || !postedFromHere(req, approvals.publicOrigin)) {
+        res.status(403).json({ error: 'Only from its own page.' });
+        return;
+      }
+      const ticket = refFrom(req);
+      const view = approvals.peek(ticket);
+      const options = view && (await passkeys.approvalOptions(view.ownerId, ticket));
+      if (!options) {
+        res.status(400).json({ error: 'This link is no longer valid.' });
+        return;
+      }
+      res.set('Cache-Control', 'no-store').json(options);
+    }),
   );
 
   router.post(
@@ -268,7 +266,13 @@ export function createApprovalRouter(
         linkExpired(res);
         return;
       }
-      const decision = body.decision === 'decline' ? 'decline' : 'approve';
+      // Named, never assumed: a decision that is missing or anything else is
+      // not taken as an approval.
+      const decision = body.decision;
+      if (decision !== 'approve' && decision !== 'decline') {
+        send(res, 400, 'Not decided', '<p>Choose Approve or Decline. Nothing was changed.</p>');
+        return;
+      }
 
       if (passkeys && (await needsPasskey(view))) {
         // The passkey or nothing. A token or a remembered browser in the same

@@ -158,7 +158,8 @@ describe('registering a passkey', () => {
       JSON.stringify(second.create(await passkeys.registrationOptions(read), { origin: ORIGIN })),
       'two',
     );
-    expect(again).toEqual({ ok: false, reason: 'This link has been used. Ask for a new one.' });
+    expect(again).toMatchObject({ ok: false });
+    expect(again.ok === false && again.reason).toContain('ask whoever runs Roster to reset');
   });
 
   it('refuses an answer from another site, without a face or PIN check, or given twice', async () => {
@@ -275,18 +276,19 @@ describe('approving with a passkey', () => {
 });
 
 describe('resetting passkeys', () => {
-  it('removes the passkeys registered before the link, and none registered after', async () => {
+  it("removes the person's passkeys, once per link", async () => {
     const { register, passkeys, link } = setup();
     await register();
-    // The in-memory store dates a passkey by the real clock, so the link is made later.
-    await new Promise((resolve) => setTimeout(resolve, 5));
     const reset = (await passkeys.readLink('reset', await link('reset')))!;
-    reset.madeAt = new Date();
-    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect((await passkeys.passkeysOf(reset)).map((p) => p.label)).toEqual(['MacBook']);
+    expect(await passkeys.reset(reset)).toEqual({ ok: true, removed: 1 });
+    expect(await passkeys.required(ALICE.ownerId)).toBe(false);
+    // A new passkey is safe from the same link used again.
     await register(ALICE, new SoftPasskey(), 'Phone');
-    expect((await passkeys.resetPreview(reset)).map((p) => p.label)).toEqual(['MacBook']);
-    expect(await passkeys.reset(reset)).toBe(1);
+    expect(await passkeys.reset(reset)).toEqual({
+      ok: false,
+      reason: 'This link has been used. Nothing was removed.',
+    });
     expect(await passkeys.required(ALICE.ownerId)).toBe(true);
-    expect(await passkeys.reset(reset)).toBe(0);
   });
 });

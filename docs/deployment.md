@@ -224,14 +224,17 @@ docker compose run --rm --no-deps roster passkey alice
 ```
 
 On Railway the image has no shell to run it in, so run it on your own computer
-with the service's settings. `railway run` passes them to the command, and
-Docker passes on the ones named:
+with the service's settings. In a folder linked to your project
+(`railway link`), `railway run` passes the service's settings to the command,
+and Docker passes on the ones named. Use your service's name, and the person's
+name: with a single `ROSTER_TOKEN` that is `ROSTER_TOKEN_NAME`, or `me` when it
+is not set.
 
 ```sh
-railway run --service Roster -- docker run --rm \
+railway run --service <your-roster-service> -- docker run --rm \
   -e ROSTER_TOKENS -e ROSTER_TOKEN -e ROSTER_TOKEN_NAME \
   -e ROSTER_SIGN_IN_KEY -e ROSTER_PUBLIC_URL \
-  ghcr.io/myroster-ai/roster passkey alice
+  ghcr.io/myroster-ai/roster passkey me
 ```
 
 From a checkout, `pnpm --filter @roster/gateway-server start passkey alice`
@@ -243,7 +246,10 @@ is sent anywhere. The link names the person and the address of your Roster.
 **A lost passkey.** `roster passkey alice --reset` prints a link that shows the
 person's passkeys and removes them when you press the button. Their changes
 are then approved in the prompt, or with their token, until they register a
-new one. The link removes only passkeys registered before it was made.
+new one. Like an add link, it works once and for 15 minutes.
+
+The links are signed with the clock of the computer that makes them, so make
+them on one whose clock is set automatically.
 
 **If you turn sign-in off** while someone has a passkey, their changes are
 refused rather than sent back to the prompt. Reset their passkey first.
