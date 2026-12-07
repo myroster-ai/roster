@@ -330,6 +330,23 @@ describe('asking for a change from a client that cannot show the prompt', () => 
     expect(approvals.peek(ticket)).toBeDefined();
   });
 
+  it('drops a change after five attempts with a wrong token, and changes nothing', async () => {
+    const before = upstream.calls.length;
+    const { ticket } = await ask();
+    for (let i = 1; i < 5; i++) {
+      const res = await post({ t: ticket, decision: 'approve', token: generateToken() });
+      expect(res.status).toBe(403);
+      expect(await res.text()).toContain('That is not a token for this Roster.');
+    }
+    const fifth = await post({ t: ticket, decision: 'approve', token: generateToken() });
+    expect(await fifth.text()).toContain('dropped after 5 attempts');
+    expect(approvals.peek(ticket)).toBeUndefined();
+    // The right token comes too late: the change is gone.
+    const late = await post({ t: ticket, decision: 'approve', token: aliceToken });
+    expect(late.status).toBe(400);
+    expect(upstream.calls.length).toBe(before);
+  });
+
   it('accepts the click of a real browser, which sends Origin: null from this page', async () => {
     // The page sends Referrer-Policy: no-referrer, so the browser's POST
     // carries `Origin: null` with `Sec-Fetch-Site: same-origin`. Every live

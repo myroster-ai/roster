@@ -32,6 +32,9 @@ always listed under "Changed" or "Removed" with what to do about them.
   instead of stopping the process.
 - The approval page no longer reads a post without a decision as an approval:
   anything but Approve or Decline is refused, and nothing is changed.
+- A change waiting on the approval page is dropped after five attempts to
+  decide it that fail: a wrong or missing token, or a passkey that does not
+  confirm it.
 
 ### Upgrading
 

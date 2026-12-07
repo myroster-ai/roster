@@ -261,6 +261,19 @@ describe('a person who approves with a passkey', () => {
     expect(approvals.peek(ticket)).toBeDefined();
   });
 
+  it('drops a change after five answers that do not confirm it', async () => {
+    const before = upstream.calls.length;
+    const { ticket } = await ask();
+    for (let i = 1; i <= 5; i++) {
+      const credential = await passkeyAnswer(ticket, 'https://evil.example');
+      const res = await post({ t: ticket, decision: 'approve', credential });
+      expect(res.status).toBe(403);
+      if (i === 5) expect(await res.text()).toContain('dropped after 5 attempts');
+    }
+    expect(approvals.peek(ticket)).toBeUndefined();
+    expect(upstream.calls.length).toBe(before);
+  });
+
   it('gives no challenge to a request from another site', async () => {
     const { ticket } = await ask();
     const res = await fetch(`${base}/approve/passkey-options`, {

@@ -230,7 +230,9 @@ Approve? Tired of these? Tell your assistant: trust linear work
   API token, or a cookie their browser keeps after they entered it (signed,
   HttpOnly, 30 days, void once the token is replaced), because the model may be
   able to open the link but holds neither. Someone else's token is refused and
-  the change keeps waiting. Without sign-in, such a client is refused every
+  the change keeps waiting. Five attempts that do not prove who is deciding (a
+  wrong or missing token, or a passkey that does not confirm it) drop the
+  change, and nothing is changed. Without sign-in, such a client is refused every
   write. For a person with a passkey the page asks for the passkey instead (see
   "Approving with a passkey" below).
 - The same step guards disconnecting an account, and `roster_call`, which can

@@ -31,6 +31,7 @@ import type { TokenEntry } from './token-auth.js';
 import {
   APPROVER_COOKIE,
   APPROVER_DAYS,
+  MAX_FAILED_ATTEMPTS,
   type DecideResult,
   type PendingChangeView,
   type WriteApprovals,
@@ -274,25 +275,38 @@ export function createApprovalRouter(
         return;
       }
 
+      /**
+       * A failed attempt: shown the form again with what went wrong, until
+       * too many have failed and the change is dropped (write-approvals.ts).
+       */
+      const failed = (proof: Proof, problem: string): void => {
+        if (approvals.failedAttempt(ticket)) {
+          send(
+            res,
+            403,
+            'Too many tries',
+            `<p>This change was dropped after ${MAX_FAILED_ATTEMPTS} attempts that did not
+             confirm it. Nothing was changed. Ask your assistant again for a new link.</p>`,
+          );
+          return;
+        }
+        send(
+          res,
+          403,
+          'Approve a change',
+          changePage(ticket, view, proof, problem),
+          '',
+          proof.passkey ? PASSKEY_SCRIPT : undefined,
+        );
+      };
+
       if (passkeys && (await needsPasskey(view))) {
         // The passkey or nothing. A token or a remembered browser in the same
         // form is not looked at: they are what an assistant could have.
         const credential = typeof body.credential === 'string' ? body.credential : '';
         const owner = approvals.ownerEntry(view.ownerId);
         if (!owner || !(await passkeys.verifyApproval(view.ownerId, ticket, credential))) {
-          send(
-            res,
-            403,
-            'Approve a change',
-            changePage(
-              ticket,
-              view,
-              { passkey: true },
-              'The passkey did not confirm this. Nothing was changed.',
-            ),
-            '',
-            PASSKEY_SCRIPT,
-          );
+          failed({ passkey: true }, 'The passkey did not confirm this. Nothing was changed.');
           return;
         }
         showResult(res, view, await approvals.decide(ticket, owner, decision));
@@ -305,18 +319,7 @@ export function createApprovalRouter(
       if (typed) {
         const checked = approvals.checkToken(typed);
         if (!('entry' in checked)) {
-          send(
-            res,
-            403,
-            'Approve a change',
-            changePage(
-              ticket,
-              view,
-              { passkey: false, approver: undefined },
-              'That is not a token for this Roster.',
-            ),
-            '',
-          );
+          failed({ passkey: false, approver: undefined }, 'That is not a token for this Roster.');
           return;
         }
         approver = checked.entry;
@@ -324,18 +327,7 @@ export function createApprovalRouter(
         approver = await approvals.approverFromCookie(readCookie(req, APPROVER_COOKIE));
       }
       if (!approver) {
-        send(
-          res,
-          403,
-          'Approve a change',
-          changePage(
-            ticket,
-            view,
-            { passkey: false, approver: undefined },
-            'Enter your Roster token to decide.',
-          ),
-          '',
-        );
+        failed({ passkey: false, approver: undefined }, 'Enter your Roster token to decide.');
         return;
       }
 

@@ -69,7 +69,17 @@ interface Pending {
   request: WriteRequest;
   perform: () => Promise<ApprovalOutcome>;
   createdAt: number;
+  /** Attempts to decide it that did not prove who was deciding. */
+  failures: number;
 }
+
+/**
+ * Attempts to decide one change that may fail before it is dropped: a wrong or
+ * missing token, or a passkey that did not confirm it. Guessing is hopeless
+ * anyway (a token is 256 bits, a passkey answer cannot be forged); this keeps
+ * each change from being something to keep trying against.
+ */
+export const MAX_FAILED_ATTEMPTS = 5;
 
 export interface WriteApprovalsOptions {
   /** This Roster's public origin, e.g. https://roster.example.com. */
@@ -127,7 +137,13 @@ export class WriteApprovals implements ApprovalLinks {
     }
     const ticket = randomBytes(32).toString('base64url');
     const { perform, ...shown } = request;
-    this.pending.set(ticket, { ownerId, request: shown, perform, createdAt: this.now() });
+    this.pending.set(ticket, {
+      ownerId,
+      request: shown,
+      perform,
+      createdAt: this.now(),
+      failures: 0,
+    });
     this.onEvent(
       `approvals: link made for ${this.nameOf(ownerId)}: ${shown.tool} on ${shown.provider} ` +
         `"${shown.alias}"`,
@@ -226,6 +242,23 @@ export class WriteApprovals implements ApprovalLinks {
     }
     this.onEvent(`approvals: ${ownerName} approved ${what}; ${outcome.ok ? 'done' : 'it failed'}`);
     return { kind: 'done', outcome };
+  }
+
+  /**
+   * Count a failed attempt to decide a change. The last one allowed drops it,
+   * and nothing is changed. Returns true when the change is gone.
+   */
+  failedAttempt(ticket: string): boolean {
+    const hit = this.live(ticket);
+    if (!hit) return true;
+    hit.failures += 1;
+    if (hit.failures < MAX_FAILED_ATTEMPTS) return false;
+    this.pending.delete(ticket);
+    this.onEvent(
+      `approvals: a change for ${this.nameOf(hit.ownerId)} was dropped after ` +
+        `${MAX_FAILED_ATTEMPTS} attempts that did not confirm it`,
+    );
+    return true;
   }
 
   /**
