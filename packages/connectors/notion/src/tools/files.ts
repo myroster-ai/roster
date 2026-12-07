@@ -23,6 +23,7 @@ export const filesTools: ConnectorToolSpec[] = [
       },
       ['references'],
     ),
+    mutates: false,
   },
   {
     name: 'notion_download_attachment',
@@ -37,6 +38,7 @@ export const filesTools: ConnectorToolSpec[] = [
       },
       ['file_upload_id'],
     ),
+    mutates: false,
   },
   {
     name: 'notion_create_attachment',

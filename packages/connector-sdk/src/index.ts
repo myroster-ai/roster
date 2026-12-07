@@ -70,10 +70,16 @@ export interface ConnectorToolSpec {
    */
   upstreamArgs?: (args: Record<string, unknown>) => Record<string, unknown>;
   /**
-   * True for write/destructive tools. Drives server-enforced human-in-the-loop
-   * confirmation; the forwarder never trusts the client to gate these.
+   * Whether the tool changes anything. True drives the human-in-the-loop
+   * confirmation the gateway enforces, and a read-only account's refusal;
+   * the forwarder never trusts the client to gate these.
+   *
+   * Required, so that leaving it out is a compile error rather than a read:
+   * a tool added or renamed without a decision must not quietly run without
+   * approval, on read-only accounts too. Where the provider labels its own
+   * tools, a test checks every `false` against its `readOnlyHint`.
    */
-  mutates?: boolean;
+  mutates: boolean;
   /**
    * For a write: true when it can delete or overwrite something that already
    * exists, false when it only adds. Every write declares it (a test checks),

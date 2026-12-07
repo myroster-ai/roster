@@ -8,6 +8,7 @@ export const timeTools: ConnectorToolSpec[] = [
     name: 'clickup_get_current_time_entry',
     description: 'The timer running now, if any.',
     inputSchema: open({ workspace_id: workspaceId }),
+    mutates: false,
   },
   {
     name: 'clickup_get_time_entries',
@@ -47,6 +48,7 @@ export const timeTools: ConnectorToolSpec[] = [
       },
       workspace_id: workspaceId,
     }),
+    mutates: false,
   },
   {
     name: 'clickup_start_time_tracking',

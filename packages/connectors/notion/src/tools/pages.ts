@@ -20,6 +20,7 @@ export const pagesTools: ConnectorToolSpec[] = [
       },
       ['query'],
     ),
+    mutates: false,
   },
   {
     name: 'notion_fetch',
@@ -35,6 +36,7 @@ export const pagesTools: ConnectorToolSpec[] = [
       },
       ['id'],
     ),
+    mutates: false,
   },
   {
     name: 'notion_create_pages',
@@ -121,6 +123,7 @@ export const pagesTools: ConnectorToolSpec[] = [
         type: 'string',
       },
     }),
+    mutates: false,
   },
   {
     name: 'notion_list_shared_pages',
@@ -136,6 +139,7 @@ export const pagesTools: ConnectorToolSpec[] = [
         type: 'string',
       },
     }),
+    mutates: false,
   },
   {
     name: 'notion_list_favorite_pages',
@@ -151,6 +155,7 @@ export const pagesTools: ConnectorToolSpec[] = [
         type: 'string',
       },
     }),
+    mutates: false,
   },
   {
     name: 'notion_list_recent_pages',
@@ -166,6 +171,7 @@ export const pagesTools: ConnectorToolSpec[] = [
         type: 'string',
       },
     }),
+    mutates: false,
   },
   {
     name: 'notion_list_page_backlinks',
@@ -202,6 +208,7 @@ export const pagesTools: ConnectorToolSpec[] = [
       },
       ['page_id'],
     ),
+    mutates: false,
   },
   {
     name: 'notion_get_async_task',
@@ -218,6 +225,7 @@ export const pagesTools: ConnectorToolSpec[] = [
       },
       ['task_id'],
     ),
+    mutates: false,
   },
   {
     name: 'notion_duplicate_page',

@@ -13,6 +13,7 @@ const linear: ConnectorDefinition = defineConnector({
       name: 'linear_list_issues',
       description: 'List issues in a team.',
       inputSchema: { type: 'object', properties: { team: { type: 'string' } } },
+      mutates: false,
     },
   ],
 });

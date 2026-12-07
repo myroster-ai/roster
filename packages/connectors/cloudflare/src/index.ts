@@ -63,6 +63,7 @@ const tools: ConnectorToolSpec[] = [
       additionalProperties: false,
     },
     upstreamArgs: buildGet,
+    mutates: false,
   },
   {
     name: 'cloudflare_change',
@@ -103,6 +104,7 @@ const tools: ConnectorToolSpec[] = [
       },
       required: ['code'],
     },
+    mutates: false,
   },
   {
     name: 'cloudflare_search_docs',
@@ -113,6 +115,7 @@ const tools: ConnectorToolSpec[] = [
       properties: { query: { type: 'string', description: 'What to look for.' } },
       required: ['query'],
     },
+    mutates: false,
   },
 ];
 

@@ -9,6 +9,16 @@ always listed under "Changed" or "Removed" with what to do about them.
 
 ## [Unreleased]
 
+### Security
+
+- Every connector tool now states whether it changes anything. Before, a tool
+  that left it out was treated as a read: no approval, and allowed on
+  read-only accounts, so a tool added or renamed without a decision would
+  have written without asking. It is now a build error.
+- Linear's, Notion's and ClickUp's own read-only labels are recorded with
+  their tool lists, and a test fails if Roster treats as a read any tool the
+  provider does not label read-only. Every current read matches.
+
 ## [0.8.0] - 2026-12-07
 
 ### Added

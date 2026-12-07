@@ -20,7 +20,9 @@ describe('clickup connector definition', () => {
   });
 
   const upstream = (
-    fixture as { tools: Record<string, { properties: string[]; required: string[] }> }
+    fixture as {
+      tools: Record<string, { properties: string[]; required: string[]; readOnly: boolean }>;
+    }
   ).tools;
 
   it('offers ClickUp’s tools under ClickUp’s own names, less the ones left out on purpose', () => {
@@ -46,6 +48,15 @@ describe('clickup connector definition', () => {
       'clickup_search_skills',
       'clickup_update_skill',
     ]);
+  });
+
+  it('treats as a read only what ClickUp itself labels read-only', () => {
+    // A read runs without approval, on read-only accounts too. So a tool is a
+    // read here only if ClickUp's own readOnlyHint says so; anything else must
+    // ask. Re-fetch the fixture when ClickUp changes its tools.
+    const reads = clickupConnector.tools.filter((t) => !t.mutates);
+    expect(reads.length).toBeGreaterThan(0);
+    for (const t of reads) expect(upstream[upstreamToolName(t)]?.readOnly, t.name).toBe(true);
   });
 
   it('declares on each write only arguments ClickUp takes, and every one it requires', () => {

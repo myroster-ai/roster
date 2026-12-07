@@ -15,6 +15,7 @@ export const commentsTools: ConnectorToolSpec[] = [
       },
       ['page_id'],
     ),
+    mutates: false,
   },
   {
     name: 'notion_create_comment',
@@ -178,6 +179,7 @@ export const commentsTools: ConnectorToolSpec[] = [
       },
       ['suggested_edit_url'],
     ),
+    mutates: false,
   },
   {
     name: 'notion_resolve_suggested_edit',

@@ -8,6 +8,7 @@ export const commentsTools: ConnectorToolSpec[] = [
     name: 'clickup_get_task_comments',
     description: 'Read the comments on a task.',
     inputSchema: open({ task_id: taskId, workspace_id: workspaceId }, ['task_id']),
+    mutates: false,
   },
   {
     name: 'clickup_create_comment',
@@ -99,5 +100,6 @@ export const commentsTools: ConnectorToolSpec[] = [
       },
       ['comment_id'],
     ),
+    mutates: false,
   },
 ];

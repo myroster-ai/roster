@@ -337,6 +337,7 @@ export const gmailConnector = defineConnector({
           ...pageProps,
         },
       },
+      mutates: false,
     },
     {
       name: 'gmail_get_thread',
@@ -350,6 +351,7 @@ export const gmailConnector = defineConnector({
         },
         required: ['threadId'],
       },
+      mutates: false,
     },
     {
       name: 'gmail_get_message',
@@ -363,12 +365,14 @@ export const gmailConnector = defineConnector({
         },
         required: ['messageId'],
       },
+      mutates: false,
     },
     {
       name: 'gmail_list_labels',
       upstreamName: 'list_labels',
       description: 'List the labels in the account, with the ids that label filters need.',
       inputSchema: { type: 'object', properties: {} },
+      mutates: false,
     },
     {
       name: 'gmail_list_drafts',
@@ -388,6 +392,7 @@ export const gmailConnector = defineConnector({
           ...pageProps,
         },
       },
+      mutates: false,
     },
     {
       name: 'gmail_create_draft',
@@ -461,6 +466,7 @@ export const gmailConnector = defineConnector({
         },
         required: ['messageId', 'partId'],
       },
+      mutates: false,
     },
   ],
 });

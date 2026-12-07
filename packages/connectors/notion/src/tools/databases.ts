@@ -17,6 +17,7 @@ export const databasesTools: ConnectorToolSpec[] = [
       { data: { type: 'object', description: 'The query: mode, data source URL(s), filters.' } },
       ['data'],
     ),
+    mutates: false,
   },
   {
     name: 'notion_query_multiple_data_sources',
@@ -69,6 +70,7 @@ export const databasesTools: ConnectorToolSpec[] = [
       },
       ['query', 'data_source_urls'],
     ),
+    mutates: false,
   },
   {
     name: 'notion_create_database',

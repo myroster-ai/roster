@@ -21,6 +21,7 @@ export const chatTools: ConnectorToolSpec[] = [
       },
       workspace_id: workspaceId,
     }),
+    mutates: false,
   },
   {
     name: 'clickup_get_chat_channel_messages',
@@ -51,6 +52,7 @@ export const chatTools: ConnectorToolSpec[] = [
       },
       ['channel_id'],
     ),
+    mutates: false,
   },
   {
     name: 'clickup_get_chat_message',
@@ -70,6 +72,7 @@ export const chatTools: ConnectorToolSpec[] = [
       },
       ['message_id'],
     ),
+    mutates: false,
   },
   {
     name: 'clickup_get_chat_message_replies',
@@ -99,6 +102,7 @@ export const chatTools: ConnectorToolSpec[] = [
       },
       ['message_id'],
     ),
+    mutates: false,
   },
   {
     name: 'clickup_send_chat_message',

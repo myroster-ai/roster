@@ -37,6 +37,7 @@ const shaped = defineConnector({
         if (typeof args.path !== 'string') throw new Error('"path" is required.');
         return { script: `GET ${args.path}` };
       },
+      mutates: false,
     },
     {
       name: 'shaped_delete',
@@ -49,7 +50,7 @@ const shaped = defineConnector({
         return { script: `DELETE ${args.path}` };
       },
     },
-    { name: 'shaped_plain', description: 'read', inputSchema: { type: 'object' } },
+    { name: 'shaped_plain', description: 'read', inputSchema: { type: 'object' }, mutates: false },
   ],
 });
 

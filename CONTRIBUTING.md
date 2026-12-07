@@ -140,8 +140,14 @@ break.
 
 - Read the provider's real tools with `scripts/introspect-upstream.mjs` and
   build the tool list from its output.
-- Mark every tool that changes anything as a write, so it goes through the
-  confirmation step.
+- Give every tool `mutates`: `true` for anything that changes something, so it
+  goes through the confirmation step, and `false` only for a tool the provider
+  itself labels read-only (`readOnlyHint` in its tool list). Leaving it out does
+  not compile: a read runs without approval, on read-only accounts too.
+- Save the provider's tool list as `test/fixtures/upstream-tools.json`: tool
+  names, argument names, required arguments and `readOnly`, no descriptions. The
+  connector's test checks every Roster tool against it (see
+  `packages/connectors/linear`). Refresh it when the provider changes its tools.
 - If the provider's tokens have a shape Roster's redaction does not already
   catch, declare the pattern in the connector and add a redaction test. Look at
   `packages/connectors/gmail` for an example.

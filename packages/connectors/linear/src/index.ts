@@ -235,6 +235,7 @@ export const linearConnector = defineConnector({
           ...pageProps,
         },
       },
+      mutates: false,
     },
     {
       name: 'linear_get_issue',
@@ -245,12 +246,14 @@ export const linearConnector = defineConnector({
         properties: { id: { type: 'string', description: 'Issue identifier or id.' } },
         required: ['id'],
       },
+      mutates: false,
     },
     {
       name: 'linear_list_teams',
       upstreamName: 'list_teams',
       description: 'List the teams the account can access.',
       inputSchema: { type: 'object', properties: {} },
+      mutates: false,
     },
     {
       name: 'linear_list_projects',
@@ -270,12 +273,14 @@ export const linearConnector = defineConnector({
           ...pageProps,
         },
       },
+      mutates: false,
     },
     {
       name: 'linear_list_issue_statuses',
       upstreamName: 'list_issue_statuses',
       description: 'List the workflow states of a team (e.g. "In Review"), to move an issue.',
       inputSchema: { type: 'object', properties: { ...teamProp }, required: ['team'] },
+      mutates: false,
     },
     {
       name: 'linear_list_documents',
@@ -291,6 +296,7 @@ export const linearConnector = defineConnector({
           cursor: { type: 'string', description: 'From the previous page, when hasNextPage.' },
         },
       },
+      mutates: false,
     },
     {
       name: 'linear_get_document',
@@ -301,6 +307,7 @@ export const linearConnector = defineConnector({
         properties: { id: { type: 'string', description: 'Document id or slug.' } },
         required: ['id'],
       },
+      mutates: false,
     },
     {
       name: 'linear_get_status_updates',
@@ -316,6 +323,7 @@ export const linearConnector = defineConnector({
         },
         required: ['type'],
       },
+      mutates: false,
     },
     {
       name: 'linear_get_project',
@@ -331,6 +339,7 @@ export const linearConnector = defineConnector({
         },
         required: ['query'],
       },
+      mutates: false,
     },
     {
       name: 'linear_list_milestones',
@@ -341,6 +350,7 @@ export const linearConnector = defineConnector({
         properties: { project: { type: 'string', description: 'Project name, id or identifier.' } },
         required: ['project'],
       },
+      mutates: false,
     },
     {
       name: 'linear_get_milestone',
@@ -354,6 +364,7 @@ export const linearConnector = defineConnector({
         },
         required: ['project', 'query'],
       },
+      mutates: false,
     },
     {
       name: 'linear_list_cycles',
@@ -367,6 +378,7 @@ export const linearConnector = defineConnector({
         },
         required: ['teamId'],
       },
+      mutates: false,
     },
     {
       name: 'linear_list_issue_labels',
@@ -381,6 +393,7 @@ export const linearConnector = defineConnector({
           cursor: { type: 'string', description: 'From the previous page, when hasNextPage.' },
         },
       },
+      mutates: false,
     },
     {
       name: 'linear_list_users',
@@ -395,6 +408,7 @@ export const linearConnector = defineConnector({
           cursor: { type: 'string', description: 'From the previous page, when hasNextPage.' },
         },
       },
+      mutates: false,
     },
     {
       name: 'linear_list_comments',
@@ -412,6 +426,7 @@ export const linearConnector = defineConnector({
           cursor: { type: 'string', description: 'From the previous page, when hasNextPage.' },
         },
       },
+      mutates: false,
     },
     {
       name: 'linear_list_initiatives',
@@ -428,6 +443,7 @@ export const linearConnector = defineConnector({
           ...pageProps,
         },
       },
+      mutates: false,
     },
     {
       name: 'linear_get_initiative',
@@ -442,6 +458,7 @@ export const linearConnector = defineConnector({
         },
         required: ['query'],
       },
+      mutates: false,
     },
     {
       name: 'linear_list_project_labels',
@@ -455,6 +472,7 @@ export const linearConnector = defineConnector({
           ...pageProps,
         },
       },
+      mutates: false,
     },
     {
       name: 'linear_list_templates',
@@ -467,6 +485,7 @@ export const linearConnector = defineConnector({
           type: { type: 'string', enum: ['issue', 'project', 'document'] },
         },
       },
+      mutates: false,
     },
     {
       name: 'linear_get_template',
@@ -477,6 +496,7 @@ export const linearConnector = defineConnector({
         properties: { id: { type: 'string', description: 'Template name or id.' } },
         required: ['id'],
       },
+      mutates: false,
     },
     {
       name: 'linear_get_attachment',
@@ -492,6 +512,7 @@ export const linearConnector = defineConnector({
         },
         required: ['id'],
       },
+      mutates: false,
     },
     {
       name: 'linear_create_issue',

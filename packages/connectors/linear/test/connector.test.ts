@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { ConnectorRegistry, upstreamToolName } from '@roster/connector-sdk';
 import { linearConnector } from '../src/index';
+import fixture from './fixtures/upstream-tools.json';
 
 describe('linear connector definition', () => {
   it('is a valid HTTP-injectable connector', () => {
@@ -36,45 +37,38 @@ describe('linear connector definition', () => {
     for (const up of Object.values(map)) expect(up).not.toMatch(/^linear_/);
   });
 
+  const upstream = (
+    fixture as {
+      tools: Record<string, { properties: string[]; required: string[]; readOnly: boolean }>;
+    }
+  ).tools;
+
   it("maps only to tools on Linear's server", () => {
-    // Linear's live tool list, checked 2026-12-04. Linear has no delete for
-    // issues, projects, documents or milestones, so Roster cannot offer one.
-    const upstream = new Set([
-      'list_issues',
-      'get_issue',
-      'list_teams',
-      'list_projects',
-      'list_issue_statuses',
-      'list_documents',
-      'get_document',
-      'get_status_updates',
-      'get_project',
-      'list_milestones',
-      'get_milestone',
-      'list_cycles',
-      'list_issue_labels',
-      'list_users',
-      'list_comments',
-      'list_initiatives',
-      'get_initiative',
-      'list_project_labels',
-      'list_templates',
-      'get_template',
-      'get_attachment',
-      'save_issue',
-      'save_comment',
-      'delete_comment',
-      'save_status_update',
-      'delete_status_update',
-      'save_document',
-      'save_milestone',
-      'save_project',
-      'save_issue_label',
-      'save_initiative',
-      'delete_attachment',
-    ]);
+    // Linear's live tool list (fixtures/upstream-tools.json). Linear has no
+    // delete for issues, projects, documents or milestones, so Roster cannot
+    // offer one.
     for (const t of linearConnector.tools) {
-      expect(upstream.has(upstreamToolName(t)), t.name).toBe(true);
+      expect(upstream, t.name).toHaveProperty([upstreamToolName(t)]);
+    }
+  });
+
+  it('treats as a read only what Linear itself labels read-only', () => {
+    // A read runs without approval, on read-only accounts too. So a tool is a
+    // read here only if Linear's own readOnlyHint says so; anything else must
+    // ask. Re-fetch the fixture when Linear changes its tools.
+    const reads = linearConnector.tools.filter((t) => !t.mutates);
+    expect(reads.length).toBeGreaterThan(0);
+    for (const t of reads) expect(upstream[upstreamToolName(t)]?.readOnly, t.name).toBe(true);
+  });
+
+  it('declares on each write only arguments Linear takes, and every one it requires', () => {
+    for (const t of linearConnector.tools.filter((x) => x.mutates)) {
+      const s = t.inputSchema as { properties: object; required?: string[] };
+      const theirs = upstream[upstreamToolName(t)]!;
+      for (const key of Object.keys(s.properties))
+        expect(theirs.properties, `${t.name}.${key}`).toContain(key);
+      for (const key of theirs.required)
+        expect(s.required ?? [], `${t.name} requires ${key}`).toContain(key);
     }
   });
 

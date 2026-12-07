@@ -17,7 +17,9 @@ describe('notion connector definition', () => {
   });
 
   const upstream = (
-    fixture as { tools: Record<string, { properties: string[]; required: string[] }> }
+    fixture as {
+      tools: Record<string, { properties: string[]; required: string[]; readOnly: boolean }>;
+    }
   ).tools;
 
   it('offers Notion’s tools, notion_-prefixed, less its own AI features', () => {
@@ -52,6 +54,15 @@ describe('notion connector definition', () => {
       'notion-upload-skill',
       'notion-wait-session',
     ]);
+  });
+
+  it('treats as a read only what Notion itself labels read-only', () => {
+    // A read runs without approval, on read-only accounts too. So a tool is a
+    // read here only if Notion's own readOnlyHint says so; anything else must
+    // ask. Re-fetch the fixture when Notion changes its tools.
+    const reads = notionConnector.tools.filter((t) => !t.mutates);
+    expect(reads.length).toBeGreaterThan(0);
+    for (const t of reads) expect(upstream[upstreamToolName(t)]?.readOnly, t.name).toBe(true);
   });
 
   it('declares on each write only arguments Notion takes, and every one it requires', () => {

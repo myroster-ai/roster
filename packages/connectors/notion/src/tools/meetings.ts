@@ -56,6 +56,7 @@ export const meetingsTools: ConnectorToolSpec[] = [
         required: ['operator'],
       },
     }),
+    mutates: false,
   },
   {
     name: 'notion_create_meeting_note',
@@ -260,6 +261,7 @@ export const meetingsTools: ConnectorToolSpec[] = [
         },
       },
     }),
+    mutates: false,
   },
   {
     name: 'notion_calendar_list_events',
@@ -286,6 +288,7 @@ export const meetingsTools: ConnectorToolSpec[] = [
       },
       ['timeMin', 'timeMax', 'timeZone'],
     ),
+    mutates: false,
   },
   {
     name: 'notion_calendar_list_coworkers_events',
@@ -315,6 +318,7 @@ export const meetingsTools: ConnectorToolSpec[] = [
       },
       ['coworkerEmails', 'timeMin', 'timeMax', 'timeZone'],
     ),
+    mutates: false,
   },
   {
     name: 'notion_calendar_list_calendar_resources',
@@ -384,6 +388,7 @@ export const meetingsTools: ConnectorToolSpec[] = [
       },
       ['timeSlots', 'minCapacity', 'timeZone'],
     ),
+    mutates: false,
   },
   {
     name: 'notion_calendar_list_contacts',
@@ -400,6 +405,7 @@ export const meetingsTools: ConnectorToolSpec[] = [
         },
       },
     }),
+    mutates: false,
   },
   {
     name: 'notion_calendar_create_events',

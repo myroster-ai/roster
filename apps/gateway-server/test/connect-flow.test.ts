@@ -38,7 +38,9 @@ const connector = defineConnector({
       return { providerAccountId: u.id, accountEmail: u.email ?? null };
     },
   },
-  tools: [{ name: 'fake_list', description: 'list', inputSchema: { type: 'object' } }],
+  tools: [
+    { name: 'fake_list', description: 'list', inputSchema: { type: 'object' }, mutates: false },
+  ],
 });
 
 function makeFetch(opts: { clientSecret?: string } = {}) {

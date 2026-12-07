@@ -52,7 +52,9 @@ const confidential = defineConnector({
       return { providerAccountId: u.id, accountEmail: u.email ?? null };
     },
   },
-  tools: [{ name: 'slackish_list', description: 'list', inputSchema: { type: 'object' } }],
+  tools: [
+    { name: 'slackish_list', description: 'list', inputSchema: { type: 'object' }, mutates: false },
+  ],
 });
 
 /** Same provider shape, but self-registering — the Linear/Notion case. */
