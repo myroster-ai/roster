@@ -618,6 +618,84 @@ describe('ElicitWriteConfirmer — the prompt a real client renders', () => {
     expect(decision.approved).toBe(false);
     expect(decision.reason).toContain('Confirmation could not be obtained');
   });
+
+  describe('for a person who approves with a passkey', () => {
+    /** An approval page that records what it was given. */
+    function pages() {
+      const offered: WriteRequest[] = [];
+      const approvals = {
+        offer: (_owner: string, req: WriteRequest) => {
+          offered.push(req);
+          return { url: 'https://roster.example.com/approve?t=TICKET', expiresInMinutes: 10 };
+        },
+      };
+      return { approvals, offered };
+    }
+    const perform = async () => ({ ok: true, detail: '' });
+
+    it('sends the change to the approval page, and never shows the prompt', async () => {
+      const { server, calls } = fakeServer('accept');
+      const { approvals, offered } = pages();
+      const decision = await new ElicitWriteConfirmer(
+        server,
+        undefined,
+        { approvals, ownerId: 'owner-1' },
+        async () => true,
+      ).confirm({ ...REQ, perform });
+      expect(decision.approved).toBe(false);
+      expect(decision.reason).toContain('approves changes with a passkey');
+      expect(decision.reason).toContain('https://roster.example.com/approve?t=TICKET');
+      expect(offered).toHaveLength(1);
+      // An assistant running its own client could answer the prompt itself.
+      expect(calls).toHaveLength(0);
+    });
+
+    it('refuses, and still shows no prompt, when this Roster has no approval page', async () => {
+      const { server, calls } = fakeServer('accept');
+      const decision = await new ElicitWriteConfirmer(
+        server,
+        undefined,
+        undefined,
+        async () => true,
+      ).confirm({ ...REQ, perform });
+      expect(decision.approved).toBe(false);
+      expect(decision.reason).toContain('has no approval page');
+      expect(calls).toHaveLength(0);
+    });
+
+    it('refuses when it cannot tell whether the person has a passkey', async () => {
+      const { server, calls } = fakeServer('accept');
+      const { approvals, offered } = pages();
+      const decision = await new ElicitWriteConfirmer(
+        server,
+        undefined,
+        { approvals, ownerId: 'owner-1' },
+        async () => {
+          throw new Error('database unreachable');
+        },
+      ).confirm({ ...REQ, perform });
+      expect(decision).toEqual({
+        approved: false,
+        reason: expect.stringContaining('could not check how this person approves changes'),
+      });
+      expect(calls).toHaveLength(0);
+      expect(offered).toHaveLength(0);
+    });
+
+    it('asks in the prompt as before for a person without one', async () => {
+      const { server, calls } = fakeServer('accept');
+      const { approvals, offered } = pages();
+      const decision = await new ElicitWriteConfirmer(
+        server,
+        undefined,
+        { approvals, ownerId: 'owner-1' },
+        async () => false,
+      ).confirm({ ...REQ, perform });
+      expect(decision).toEqual({ approved: true });
+      expect(calls).toHaveLength(1);
+      expect(offered).toHaveLength(0);
+    });
+  });
 });
 
 describe('what the prompt cannot hide', () => {

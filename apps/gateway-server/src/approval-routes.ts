@@ -1,22 +1,37 @@
 /**
  * The approval page (see write-approvals.ts for what it is and why).
  *
- *   GET  /approve?t=<ticket>   shows the change: account, tool, every argument
- *   POST /approve              approves or declines it, as the person
+ *   GET  /approve?t=<ticket>          shows the change: account, tool, every argument
+ *   POST /approve                     approves or declines it, as the person
+ *   POST /approve/passkey-options     a fresh passkey challenge for one change (JSON)
  *
  * GET only reads the ticket, so a link preview cannot decide anything. POST
- * must come from this page (Origin), and must prove who is deciding: the
- * person's API token typed into the form, or the cookie a browser keeps after
- * that. A model that knows the link has neither.
+ * must come from this page (Origin), and must prove who is deciding.
+ *
+ * For a person with a passkey (passkeys.ts), only the passkey proves it: the
+ * server checks, from the change itself, whether its person has one, and then
+ * ignores any token or remembered browser the form carries. For everyone else,
+ * it is the person's API token typed into the form, or the cookie a browser
+ * keeps after that. A model that knows the link has neither.
  */
 
 import express, { Router, type Request, type Response } from 'express';
-import { escapeHtml, postedFromHere, send } from './connect-routes.js';
+import {
+  escapeHtml,
+  failedJson,
+  failedPage,
+  guarded,
+  postedFromHere,
+  send,
+} from './connect-routes.js';
 import { cookieHeader, readCookie } from './cookies.js';
+import { PASSKEY_SCRIPT, PASSKEY_STATUS, refFrom } from './passkey-routes.js';
+import type { ApproverPasskeys } from './passkeys.js';
 import type { TokenEntry } from './token-auth.js';
 import {
   APPROVER_COOKIE,
   APPROVER_DAYS,
+  type DecideResult,
   type PendingChangeView,
   type WriteApprovals,
 } from './write-approvals.js';
@@ -45,10 +60,13 @@ function timeOf(epochMs: number): string {
 }
 
 /** Everything the person decides on, and the form. */
+/** How the person proves it is them: a passkey, or their token (or this browser). */
+type Proof = { passkey: true } | { passkey: false; approver: TokenEntry | undefined };
+
 function changePage(
   ticket: string,
   view: PendingChangeView,
-  approver: TokenEntry | undefined,
+  proof: Proof,
   problem?: string,
 ): string {
   const { request } = view;
@@ -69,6 +87,7 @@ function changePage(
         `<tr><th>${escapeHtml(name ?? '')}</th><td>${escapeHtml(value ?? '')}</td></tr>`,
     )
     .join('');
+  const approver = proof.passkey ? undefined : proof.approver;
   const who =
     approver && approver.ownerId === view.ownerId
       ? `<p class="note">Deciding as <strong>${escapeHtml(approver.name)}</strong>, remembered in this browser.</p>`
@@ -82,15 +101,32 @@ function changePage(
        the ${escapeHtml(request.provider)} account ${account}, in the Roster of
        <strong>${escapeHtml(view.ownerName)}</strong>.</p>
      <table>${rows}</table>
-     <form method="post" action="/approve">
+     ${proof.passkey ? passkeyForm(ticket) : tokenForm(ticket, who)}
+     <p class="note">Approve only if you asked your assistant for this just now. This link
+       works once and expires at ${timeOf(view.expiresAt)} UTC.</p>`
+  );
+}
+
+function tokenForm(ticket: string, who: string): string {
+  return `<form method="post" action="/approve">
        <input type="hidden" name="t" value="${escapeHtml(ticket)}">
        ${who}
        <button type="submit" name="decision" value="approve">Approve</button>
        <button type="submit" name="decision" value="decline" class="secondary">Decline</button>
+     </form>`;
+}
+
+/** Both buttons ask for the passkey: this person decides with it or not at all. */
+function passkeyForm(ticket: string): string {
+  return `<form method="post" action="/approve" data-passkey="approve"
+           data-options="/approve/passkey-options" data-ref="${escapeHtml(ticket)}">
+       <input type="hidden" name="t" value="${escapeHtml(ticket)}">
+       <input type="hidden" name="decision" value="">
+       <input type="hidden" name="credential" value="">
+       <button type="submit" value="approve">Approve with passkey</button>
+       <button type="submit" value="decline" class="secondary">Decline</button>
      </form>
-     <p class="note">Approve only if you asked your assistant for this just now. This link
-       works once and expires at ${timeOf(view.expiresAt)} UTC.</p>`
-  );
+     ${PASSKEY_STATUS}`;
 }
 
 function linkExpired(res: Response): void {
@@ -103,24 +139,122 @@ function linkExpired(res: Response): void {
   );
 }
 
-export function createApprovalRouter(approvals: WriteApprovals): Router {
-  const router = Router();
-
-  router.get('/approve', async (req: Request, res: Response) => {
-    const ticket = typeof req.query.t === 'string' ? req.query.t : '';
-    const view = approvals.peek(ticket);
-    if (!view) {
+/** What the page says once a change was decided. */
+function showResult(res: Response, view: PendingChangeView, result: DecideResult): void {
+  switch (result.kind) {
+    case 'expired':
       linkExpired(res);
       return;
-    }
-    const approver = await approvals.approverFromCookie(readCookie(req, APPROVER_COOKIE));
-    send(res, 200, 'Approve a change', changePage(ticket, view, approver), '');
-  });
+    case 'not-yours':
+      send(
+        res,
+        403,
+        'Not your change',
+        `<p>This change is waiting in the Roster of <strong>${escapeHtml(result.ownerName)}</strong>,
+         and only they can decide it. Nothing was changed.</p>`,
+      );
+      return;
+    case 'declined':
+      send(res, 200, 'Declined', '<p>Nothing was changed. You can close this page.</p>');
+      return;
+    case 'done':
+      if (result.outcome.ok) {
+        send(
+          res,
+          200,
+          'Done',
+          `<p>Roster made the change in <code>${escapeHtml(view.request.alias)}</code>. You
+           can close this page and go back to your assistant.</p>`,
+        );
+      } else {
+        send(
+          res,
+          502,
+          'The change failed',
+          `<p>Roster sent it, and ${escapeHtml(view.request.provider)} refused:</p>
+           <p><code>${escapeHtml(result.outcome.detail.slice(0, 600))}</code></p>`,
+        );
+      }
+  }
+}
+
+/**
+ * The approval routes.
+ *
+ * `passkeys` is required whenever passkeys can be stored, so that a person
+ * with one is never offered the token form (http.ts checks the wiring). Absent,
+ * nobody here has a passkey.
+ */
+export function createApprovalRouter(
+  approvals: WriteApprovals,
+  passkeys?: ApproverPasskeys,
+  report?: (line: string) => void,
+): Router {
+  const router = Router();
+  const page = (handler: (req: Request, res: Response) => Promise<void>) =>
+    guarded(handler, failedPage, report);
+  /** Asked of the change, never of the browser: whose is it, and do they use a passkey? */
+  const needsPasskey = async (view: PendingChangeView): Promise<boolean> =>
+    passkeys ? passkeys.required(view.ownerId) : false;
+
+  router.get(
+    '/approve',
+    page(async (req: Request, res: Response) => {
+      const ticket = typeof req.query.t === 'string' ? req.query.t : '';
+      const view = approvals.peek(ticket);
+      if (!view) {
+        linkExpired(res);
+        return;
+      }
+      if (await needsPasskey(view)) {
+        send(
+          res,
+          200,
+          'Approve a change',
+          changePage(ticket, view, { passkey: true }),
+          '',
+          PASSKEY_SCRIPT,
+        );
+        return;
+      }
+      const approver = await approvals.approverFromCookie(readCookie(req, APPROVER_COOKIE));
+      send(
+        res,
+        200,
+        'Approve a change',
+        changePage(ticket, view, { passkey: false, approver }),
+        '',
+      );
+    }),
+  );
+
+  router.post(
+    '/approve/passkey-options',
+    guarded(
+      async (req: Request, res: Response) => {
+        if (!passkeys || !postedFromHere(req, approvals.publicOrigin)) {
+          res.status(403).json({ error: 'Only from its own page.' });
+          return;
+        }
+        const ticket = refFrom(req);
+        const view = approvals.peek(ticket);
+        const options = view && (await passkeys.approvalOptions(view.ownerId, ticket));
+        if (!options) {
+          res.status(400).json({ error: 'This link is no longer valid.' });
+          return;
+        }
+        res.set('Cache-Control', 'no-store').json(options);
+      },
+      failedJson,
+      report,
+    ),
+  );
 
   router.post(
     '/approve',
-    express.urlencoded({ extended: false, limit: '2kb' }),
-    async (req: Request, res: Response) => {
+    // A passkey's answer is a few kilobytes at most.
+    express.urlencoded({ extended: false, limit: '20kb' }),
+    page(async (req: Request, res: Response) => {
       // Another site could otherwise post the form from a hidden frame, with
       // the person's cookie attached.
       if (!postedFromHere(req, approvals.publicOrigin)) {
@@ -134,6 +268,32 @@ export function createApprovalRouter(approvals: WriteApprovals): Router {
         linkExpired(res);
         return;
       }
+      const decision = body.decision === 'decline' ? 'decline' : 'approve';
+
+      if (passkeys && (await needsPasskey(view))) {
+        // The passkey or nothing. A token or a remembered browser in the same
+        // form is not looked at: they are what an assistant could have.
+        const credential = typeof body.credential === 'string' ? body.credential : '';
+        const owner = approvals.ownerEntry(view.ownerId);
+        if (!owner || !(await passkeys.verifyApproval(view.ownerId, ticket, credential))) {
+          send(
+            res,
+            403,
+            'Approve a change',
+            changePage(
+              ticket,
+              view,
+              { passkey: true },
+              'The passkey did not confirm this. Nothing was changed.',
+            ),
+            '',
+            PASSKEY_SCRIPT,
+          );
+          return;
+        }
+        showResult(res, view, await approvals.decide(ticket, owner, decision));
+        return;
+      }
 
       // A typed token wins over the cookie: it is what the person just did.
       const typed = typeof body.token === 'string' ? body.token : '';
@@ -145,7 +305,12 @@ export function createApprovalRouter(approvals: WriteApprovals): Router {
             res,
             403,
             'Approve a change',
-            changePage(ticket, view, undefined, 'That is not a token for this Roster.'),
+            changePage(
+              ticket,
+              view,
+              { passkey: false, approver: undefined },
+              'That is not a token for this Roster.',
+            ),
             '',
           );
           return;
@@ -159,13 +324,17 @@ export function createApprovalRouter(approvals: WriteApprovals): Router {
           res,
           403,
           'Approve a change',
-          changePage(ticket, view, undefined, 'Enter your Roster token to decide.'),
+          changePage(
+            ticket,
+            view,
+            { passkey: false, approver: undefined },
+            'Enter your Roster token to decide.',
+          ),
           '',
         );
         return;
       }
 
-      const decision = body.decision === 'decline' ? 'decline' : 'approve';
       const result = await approvals.decide(ticket, approver, decision);
 
       if (typed && body.remember === '1' && result.kind !== 'not-yours') {
@@ -178,43 +347,8 @@ export function createApprovalRouter(approvals: WriteApprovals): Router {
           }),
         );
       }
-
-      switch (result.kind) {
-        case 'expired':
-          linkExpired(res);
-          return;
-        case 'not-yours':
-          send(
-            res,
-            403,
-            'Not your change',
-            `<p>This change is waiting in the Roster of <strong>${escapeHtml(result.ownerName)}</strong>,
-             and only they can decide it. Nothing was changed.</p>`,
-          );
-          return;
-        case 'declined':
-          send(res, 200, 'Declined', '<p>Nothing was changed. You can close this page.</p>');
-          return;
-        case 'done':
-          if (result.outcome.ok) {
-            send(
-              res,
-              200,
-              'Done',
-              `<p>Roster made the change in <code>${escapeHtml(view.request.alias)}</code>. You
-               can close this page and go back to your assistant.</p>`,
-            );
-          } else {
-            send(
-              res,
-              502,
-              'The change failed',
-              `<p>Roster sent it, and ${escapeHtml(view.request.provider)} refused:</p>
-               <p><code>${escapeHtml(result.outcome.detail.slice(0, 600))}</code></p>`,
-            );
-          }
-      }
-    },
+      showResult(res, view, result);
+    }),
   );
 
   return router;

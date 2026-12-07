@@ -244,11 +244,17 @@ export class ElicitWriteConfirmer implements WriteConfirmer {
     private readonly server: Server,
     private readonly toolCallId?: RequestId,
     /**
-     * Approval pages, when this Roster has them (sign-in on). Used only when
-     * the client cannot show a prompt; the owner is the session's, never the
-     * model's.
+     * Approval pages, when this Roster has them (sign-in on). Used when the
+     * client cannot show a prompt, and for a person who approves with a
+     * passkey; the owner is the session's, never the model's.
      */
     private readonly links?: { approvals: ApprovalLinks; ownerId: string },
+    /**
+     * Whether this session's person approves only with a passkey, on the
+     * approval page (passkeys.ts). Asked for every change, because a passkey
+     * can be registered while a session is open.
+     */
+    private readonly passkeyRequired?: () => Promise<boolean>,
   ) {}
 
   private clientCanElicit(): boolean {
@@ -257,34 +263,22 @@ export class ElicitWriteConfirmer implements WriteConfirmer {
   }
 
   async confirm(req: WriteRequest): Promise<WriteDecision> {
-    if (!this.clientCanElicit()) {
-      // Still not performed now. The change waits for the person to approve it
-      // on a page that asks for their token, which the model does not have.
-      if (this.links && req.perform) {
-        const { url, expiresInMinutes } = this.links.approvals.offer(this.links.ownerId, {
-          ...req,
-          perform: req.perform,
-        });
-        return {
-          approved: false,
-          reason:
-            `This client cannot show Roster's confirmation prompt, so the person approves ` +
-            `this change on a page instead. Give them this link: ${url} . It names the ` +
-            `account and everything that will be sent. The change is made when they approve ` +
-            `it there, not now, and they may decline. The link works once, for ` +
-            `${expiresInMinutes} minutes. Do not open it yourself.`,
-        };
-      }
-      // Fail CLOSED. Executing unconfirmed would restore exactly the behaviour
-      // this gate exists to remove, and doing so silently would be worse than
-      // refusing: the user would never learn the gate was inert.
+    let passkey: boolean;
+    try {
+      passkey = (await this.passkeyRequired?.()) ?? false;
+    } catch {
+      // Not knowing must not become the prompt the passkey replaced.
       return {
         approved: false,
         reason:
-          `This client cannot show a confirmation prompt (no MCP elicitation support), ` +
-          `so Roster will not perform writes through it. Read-only tools still work.`,
+          'Roster could not check how this person approves changes, so nothing was ' +
+          'changed. Try again in a moment.',
       };
     }
+    // A passkey is asked for on the page only. The prompt is not offered to
+    // this person at all: an assistant running its own client could answer it.
+    if (passkey) return this.onThePage(req, 'passkey');
+    if (!this.clientCanElicit()) return this.onThePage(req, 'no-prompt');
 
     let result;
     try {
@@ -348,6 +342,46 @@ export class ElicitWriteConfirmer implements WriteConfirmer {
     // without elicitation all refuse. The only path to true is a human pressing
     // Accept on a prompt that named the account and the arguments.
     return { approved: true };
+  }
+
+  /**
+   * Leave the change waiting on the approval page, or refuse it when there is
+   * none. Either way it is not performed now.
+   */
+  private onThePage(req: WriteRequest, why: 'passkey' | 'no-prompt'): WriteDecision {
+    if (this.links && req.perform) {
+      const { url, expiresInMinutes } = this.links.approvals.offer(this.links.ownerId, {
+        ...req,
+        perform: req.perform,
+      });
+      const lead =
+        why === 'passkey'
+          ? `This person approves changes with a passkey, on Roster's approval page.`
+          : `This client cannot show Roster's confirmation prompt, so the person approves ` +
+            `this change on a page instead.`;
+      return {
+        approved: false,
+        reason:
+          `${lead} Give them this link: ${url} . It names the account and everything ` +
+          `that will be sent. The change is made when they approve it there, not now, ` +
+          `and they may decline. The link works once, for ${expiresInMinutes} minutes. ` +
+          `Do not open it yourself.`,
+      };
+    }
+    // Fail CLOSED. Executing unconfirmed would restore exactly the behaviour
+    // this gate exists to remove, and doing so silently would be worse than
+    // refusing: the user would never learn the gate was inert.
+    return {
+      approved: false,
+      reason:
+        why === 'passkey'
+          ? `This person approves changes only with a passkey, on Roster's approval page, ` +
+            `and this Roster has no approval page (its sign-in is off). Nothing was changed. ` +
+            `The operator can turn sign-in on, or remove the passkey with ` +
+            `"roster passkey <name> --reset".`
+          : `This client cannot show a confirmation prompt (no MCP elicitation support), ` +
+            `so Roster will not perform writes through it. Read-only tools still work.`,
+    };
   }
 }
 

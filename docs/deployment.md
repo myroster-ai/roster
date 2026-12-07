@@ -204,6 +204,50 @@ how an app obtains one. None of them exists while the key is unset.
   nothing else. It must not be the same key as `ROSTER_MASTER_KEY`; Roster
   refuses to start if it is.
 
+### Passkeys
+
+With sign-in on, a person can register a passkey, and from then on approves
+every change on the approval page with it. Their API token and their
+assistant's prompt no longer approve anything, so an assistant that can read
+the token cannot approve its own changes. See
+[Approving with a passkey](how-it-works.md#approving-with-a-passkey).
+
+Only you, as the operator, can start it: a passkey is registered with a
+one-time link that `roster passkey <name>` prints, signed with
+`ROSTER_SIGN_IN_KEY`. Give the link to that person yourself, never through an
+assistant. It works for 15 minutes and registers one passkey.
+
+With Docker Compose:
+
+```sh
+docker compose run --rm --no-deps roster passkey alice
+```
+
+On Railway the image has no shell to run it in, so run it on your own computer
+with the service's settings. `railway run` passes them to the command, and
+Docker passes on the ones named:
+
+```sh
+railway run --service Roster -- docker run --rm \
+  -e ROSTER_TOKENS -e ROSTER_TOKEN -e ROSTER_TOKEN_NAME \
+  -e ROSTER_SIGN_IN_KEY -e ROSTER_PUBLIC_URL \
+  ghcr.io/myroster-ai/roster passkey alice
+```
+
+From a checkout, `pnpm --filter @roster/gateway-server start passkey alice`
+with the same settings in the environment.
+
+The command reads those settings and nothing else: no database, and nothing
+is sent anywhere. The link names the person and the address of your Roster.
+
+**A lost passkey.** `roster passkey alice --reset` prints a link that shows the
+person's passkeys and removes them when you press the button. Their changes
+are then approved in the prompt, or with their token, until they register a
+new one. The link removes only passkeys registered before it was made.
+
+**If you turn sign-in off** while someone has a passkey, their changes are
+refused rather than sent back to the prompt. Reset their passkey first.
+
 ### Who can reach it
 
 Roster's own protection is the API token. Being reachable from the whole

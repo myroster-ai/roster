@@ -228,6 +228,14 @@ export class WriteApprovals implements ApprovalLinks {
     return { kind: 'done', outcome };
   }
 
+  /**
+   * The person a change belongs to, to decide it as once their passkey has
+   * confirmed it (approval-routes.ts). Never from anything the browser sent.
+   */
+  ownerEntry(ownerId: string): TokenEntry | undefined {
+    return this.entries.find((entry) => entry.ownerId === ownerId);
+  }
+
   private nameOf(ownerId: string): string {
     return this.entries.find((entry) => entry.ownerId === ownerId)?.name ?? 'someone';
   }

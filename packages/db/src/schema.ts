@@ -14,6 +14,7 @@ import {
   text,
   timestamp,
   integer,
+  bigint,
   jsonb,
   uniqueIndex,
   index,
@@ -147,6 +148,44 @@ export const tokenRefreshLog = pgTable('token_refresh_log', {
   errorCode: text('error_code'),
   triggeredBy: text('triggered_by').notNull(), // scheduler | on_demand
 });
+
+/**
+ * Passkeys that approve changes (0003_approver_passkeys.sql).
+ *
+ * A person with a live row here approves every change on the approval page,
+ * with a passkey. Public keys only: the private key never leaves the device.
+ * Owner-scoped behind the same per-tenant RLS policy as `connected_accounts`.
+ * Rows are never deleted; removing a passkey sets `removed_at`.
+ */
+export const approverPasskeys = pgTable(
+  'approver_passkeys',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    ownerId: uuid('owner_id').notNull(),
+    /** base64url, as the browser reports it. */
+    credentialId: text('credential_id').notNull(),
+    /** base64url of the COSE public key. */
+    publicKey: text('public_key').notNull(),
+    signCount: bigint('sign_count', { mode: 'number' }).notNull().default(0),
+    transports: text('transports').array().notNull().default([]),
+    label: text('label').notNull(),
+    /** The one-time link it was registered with. Unique: a link registers once. */
+    enrollmentId: text('enrollment_id').notNull(),
+    createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
+    lastUsedAt: timestamp('last_used_at', { withTimezone: true }),
+    removedAt: timestamp('removed_at', { withTimezone: true }),
+  },
+  // Mirrors 0003_approver_passkeys.sql, partial index included.
+  (t) => ({
+    signCountCk: check('approver_passkeys_sign_count_ck', sql`${t.signCount} >= 0`),
+    labelCk: check('approver_passkeys_label_ck', sql`char_length(${t.label}) between 1 and 60`),
+    credential: uniqueIndex('approver_passkeys_credential_uq').on(t.credentialId),
+    enrollment: uniqueIndex('approver_passkeys_enrollment_uq').on(t.enrollmentId),
+    owner: index('approver_passkeys_owner_idx')
+      .on(t.ownerId)
+      .where(sql`${t.removedAt} is null`),
+  }),
+);
 
 export type ConnectedAccount = typeof connectedAccounts.$inferSelect;
 export type ConnectedAccountInsert = typeof connectedAccounts.$inferInsert;

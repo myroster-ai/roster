@@ -10,6 +10,7 @@
 
 import { randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
+import { InMemoryPasskeyStore } from '@roster/db';
 import {
   assertDevModeSafe,
   assertTokenTransportSafe,
@@ -244,6 +245,13 @@ describe('sign-in from the Claude apps', () => {
     expect(setup.resolver.kind).toBe('sign-in');
     expect(setup.signIn?.resource).toBe('https://roster.example.com/mcp');
     expect(setup.signIn?.issuer).toBe('https://roster.example.com/');
+  });
+
+  it('makes passkeys bound to the public address, and only with sign-in', () => {
+    const passkeys = buildAuthSetup(signInEnv()).makePasskeys?.(new InMemoryPasskeyStore());
+    expect(passkeys?.rpID).toBe('roster.example.com');
+    expect(passkeys?.publicOrigin).toBe('https://roster.example.com');
+    expect(buildAuthSetup(tokenEnv()).makePasskeys).toBeUndefined();
   });
 
   it('accepts the public address written with a trailing slash', () => {

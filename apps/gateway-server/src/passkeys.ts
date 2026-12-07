@@ -1,0 +1,373 @@
+/**
+ * Passkeys that approve changes.
+ *
+ * WHY. An assistant that can read a person's Roster API token (it sits in the
+ * client's configuration, which a coding assistant can open) could approve its
+ * own changes: on the approval page, which accepts the token, and in the
+ * prompt, which an assistant running its own MCP client can answer itself. A
+ * passkey's private key cannot be read: it stays in the device's secure
+ * hardware or the person's password manager, and every use asks for their
+ * face, finger or device PIN.
+ *
+ * WHAT CHANGES FOR SOMEONE WHO REGISTERS ONE. Every change they would have
+ * approved, a write, `roster_call`, or a change to an account, goes to the
+ * approval page, and the page asks for the passkey. Their token, a remembered
+ * browser and the prompt no longer approve anything. Registering the passkey is
+ * the whole opt-in; with none registered, nothing changes. See write-gate.ts
+ * for where a change is sent, and approval-routes.ts for the page.
+ *
+ * WHO CAN REGISTER OR REMOVE ONE. Only someone holding a link the operator
+ * made with `roster passkey <name>` (or `--reset`), which needs this Roster's
+ * sign-in key. Not the API token: an assistant holding the token could
+ * otherwise register a passkey of its own (software can act as an
+ * authenticator) before the person did and approve everything from then on,
+ * or remove the person's and go back to approving with the token. A link is
+ * signed and lasts fifteen minutes. An "add" link registers one passkey (the
+ * store refuses its id a second time); a "reset" link removes only passkeys
+ * registered before it was made, so using it again later removes nothing new.
+ * Making a link needs no database, so the operator can make one anywhere the
+ * three settings it reads are available (see docs/deployment.md).
+ *
+ * CHALLENGES. Each request for a passkey carries a fresh random challenge, kept
+ * here for five minutes and spent on first use, so a captured response cannot
+ * be replayed. For an approval it is kept under the change's ticket: a passkey
+ * response approves the change it was asked for and no other.
+ */
+
+import { hkdfSync, randomBytes } from 'node:crypto';
+import { SignJWT, jwtVerify } from 'jose';
+import {
+  generateAuthenticationOptions,
+  generateRegistrationOptions,
+  verifyAuthenticationResponse,
+  verifyRegistrationResponse,
+  type AuthenticationResponseJSON,
+  type PublicKeyCredentialCreationOptionsJSON,
+  type PublicKeyCredentialRequestOptionsJSON,
+  type RegistrationResponseJSON,
+} from '@simplewebauthn/server';
+import {
+  PasskeyAlreadyRegisteredError,
+  PasskeyEnrollmentUsedError,
+  type PasskeyStore,
+  type StoredPasskey,
+} from '@roster/db';
+import type { TokenEntry } from './token-auth.js';
+import { withoutInvisible } from './write-gate.js';
+
+/** How long an operator's link works. */
+export const LINK_TTL_MS = 15 * 60 * 1000;
+/** How long the browser has to answer one request for a passkey. */
+export const CHALLENGE_TTL_MS = 5 * 60 * 1000;
+/** The longest passkey name, as the table allows. */
+export const MAX_LABEL_CHARS = 60;
+/** A passkey response is a few hundred bytes; anything far larger is not one. */
+const MAX_RESPONSE_CHARS = 16 * 1024;
+
+const RP_NAME = 'Roster';
+
+/** What an operator's link does. */
+export type LinkKind = 'add' | 'reset';
+
+/** The query parameter each kind of link carries its token in. */
+export const LINK_PARAM: Record<LinkKind, string> = { add: 'e', reset: 'r' };
+
+/** The `use` claim of each kind, so one kind is never read as the other. */
+const LINK_USE: Record<LinkKind, string> = { add: 'passkey-add', reset: 'passkey-reset' };
+
+/** The key for operator links, derived from ROSTER_SIGN_IN_KEY for this use only. */
+function linkKey(signInKey: Uint8Array): Uint8Array {
+  return new Uint8Array(
+    hkdfSync('sha256', signInKey, new Uint8Array(0), 'roster:passkeys:v1:operator-link', 32),
+  );
+}
+
+/**
+ * A link that registers a passkey for `entry` ("add"), or removes theirs
+ * ("reset").
+ *
+ * Made by the operator's `roster passkey <name>` command with the sign-in key
+ * the server has. Nothing is stored: the link is signed. It carries the moment
+ * it was made, in milliseconds, which is what a reset compares against.
+ */
+export async function makeOperatorLink(
+  kind: LinkKind,
+  opts: { signInKey: Uint8Array; publicOrigin: string; entry: TokenEntry; now?: () => number },
+): Promise<{ url: string; expiresInMinutes: number }> {
+  const origin = new URL(opts.publicOrigin).origin;
+  const nowMs = (opts.now ?? Date.now)();
+  const nowSeconds = Math.floor(nowMs / 1000);
+  const token = await new SignJWT({ use: LINK_USE[kind], at: nowMs })
+    .setProtectedHeader({ alg: 'HS256' })
+    .setIssuer(origin)
+    .setSubject(opts.entry.name)
+    .setJti(randomBytes(16).toString('base64url'))
+    .setIssuedAt(nowSeconds)
+    .setExpirationTime(nowSeconds + LINK_TTL_MS / 1000)
+    .sign(linkKey(opts.signInKey));
+  return {
+    url: `${origin}/passkeys/${kind}?${LINK_PARAM[kind]}=${token}`,
+    expiresInMinutes: LINK_TTL_MS / 60_000,
+  };
+}
+
+/** A genuine, current operator link: whose it is, its id, and when it was made. */
+export interface OperatorLink {
+  entry: TokenEntry;
+  id: string;
+  madeAt: Date;
+}
+
+export type RegisterResult = { ok: true; label: string } | { ok: false; reason: string };
+
+export interface ApproverPasskeysOptions {
+  store: PasskeyStore;
+  /** This Roster's public origin. The passkey is bound to its host name. */
+  publicOrigin: string;
+  /** ROSTER_SIGN_IN_KEY. */
+  signInKey: Uint8Array;
+  entries: readonly TokenEntry[];
+  now?: () => number;
+  /** One line per event worth logging. Never a key, never a response. */
+  onEvent?: (line: string) => void;
+}
+
+interface Challenge {
+  value: string;
+  expiresAt: number;
+}
+
+export class ApproverPasskeys {
+  readonly publicOrigin: string;
+  /** The relying party: this Roster's host name, which a passkey is bound to. */
+  readonly rpID: string;
+  private readonly store: PasskeyStore;
+  private readonly key: Uint8Array;
+  private readonly entries: readonly TokenEntry[];
+  private readonly now: () => number;
+  private readonly onEvent: (line: string) => void;
+  private readonly challenges = new Map<string, Challenge>();
+
+  constructor(opts: ApproverPasskeysOptions) {
+    const url = new URL(opts.publicOrigin);
+    this.publicOrigin = url.origin;
+    this.rpID = url.hostname;
+    this.store = opts.store;
+    this.key = linkKey(opts.signInKey);
+    this.entries = opts.entries;
+    this.now = opts.now ?? Date.now;
+    this.onEvent = opts.onEvent ?? (() => {});
+  }
+
+  /** Whether this person approves only with a passkey. */
+  required(ownerId: string): Promise<boolean> {
+    return this.store.hasAny(ownerId);
+  }
+
+  /** The person an operator's link of this kind was made for, if it is genuine and current. */
+  async readLink(kind: LinkKind, token: string | undefined): Promise<OperatorLink | undefined> {
+    if (!token || token.length > 2048) return undefined;
+    let payload;
+    try {
+      ({ payload } = await jwtVerify(token, this.key, {
+        algorithms: ['HS256'],
+        issuer: this.publicOrigin,
+        currentDate: new Date(this.now()),
+        requiredClaims: ['sub', 'exp', 'jti', 'use', 'at'],
+      }));
+    } catch {
+      return undefined;
+    }
+    if (payload.use !== LINK_USE[kind]) return undefined;
+    if (typeof payload.jti !== 'string' || typeof payload.at !== 'number') return undefined;
+    // A person taken out of ROSTER_TOKENS since the link was made gets nothing.
+    const entry = this.entries.find((candidate) => candidate.name === payload.sub);
+    return entry ? { entry, id: payload.jti, madeAt: new Date(payload.at) } : undefined;
+  }
+
+  /** What the browser needs to create a passkey for this link. */
+  async registrationOptions(link: OperatorLink): Promise<PublicKeyCredentialCreationOptionsJSON> {
+    const existing = await this.store.list(link.entry.ownerId);
+    const options = await generateRegistrationOptions({
+      rpName: RP_NAME,
+      rpID: this.rpID,
+      userName: link.entry.name,
+      userDisplayName: `${link.entry.name} (Roster)`,
+      // Stable per person, so a device that already holds one of their
+      // passkeys for this Roster replaces it rather than adding a second.
+      userID: new TextEncoder().encode(link.entry.ownerId),
+      attestationType: 'none',
+      excludeCredentials: existing.map((p) => ({ id: p.credentialId, transports: p.transports })),
+      authenticatorSelection: { residentKey: 'preferred', userVerification: 'required' },
+      timeout: CHALLENGE_TTL_MS,
+    });
+    this.keepChallenge(`enroll:${link.id}`, options.challenge);
+    return options;
+  }
+
+  /** Check the browser's new passkey against the challenge, and keep it. */
+  async register(link: OperatorLink, response: string, label: string): Promise<RegisterResult> {
+    const expected = this.takeChallenge(`enroll:${link.id}`);
+    const parsed = parseResponse<RegistrationResponseJSON>(response);
+    if (!expected || !parsed) return { ok: false, reason: 'The passkey request expired.' };
+    const name = cleanLabel(label);
+    let verification;
+    try {
+      verification = await verifyRegistrationResponse({
+        response: parsed,
+        expectedChallenge: expected,
+        expectedOrigin: this.publicOrigin,
+        expectedRPID: this.rpID,
+        requireUserVerification: true,
+      });
+    } catch {
+      verification = undefined;
+    }
+    if (!verification?.verified) {
+      this.onEvent(`passkeys: a passkey for ${link.entry.name} did not verify; not kept`);
+      return { ok: false, reason: 'The passkey could not be verified.' };
+    }
+    const { credential } = verification.registrationInfo;
+    try {
+      await this.store.add({
+        ownerId: link.entry.ownerId,
+        credentialId: credential.id,
+        publicKey: Buffer.from(credential.publicKey).toString('base64url'),
+        signCount: credential.counter,
+        transports: credential.transports ?? [],
+        label: name,
+        enrollmentId: link.id,
+      });
+    } catch (err) {
+      if (err instanceof PasskeyEnrollmentUsedError) {
+        return { ok: false, reason: 'This link has been used. Ask for a new one.' };
+      }
+      if (err instanceof PasskeyAlreadyRegisteredError) {
+        return { ok: false, reason: 'This passkey is registered already.' };
+      }
+      throw err;
+    }
+    this.onEvent(`passkeys: ${link.entry.name} registered a passkey ("${name}")`);
+    return { ok: true, label: name };
+  }
+
+  /** The passkeys a reset link would remove: those registered before it was made. */
+  async resetPreview(link: OperatorLink): Promise<StoredPasskey[]> {
+    return (await this.store.list(link.entry.ownerId)).filter((p) => p.createdAt < link.madeAt);
+  }
+
+  /** Remove the passkeys registered before the reset link was made. Returns how many. */
+  async reset(link: OperatorLink): Promise<number> {
+    const removed = await this.store.removeAll(
+      link.entry.ownerId,
+      new Date(this.now()),
+      link.madeAt,
+    );
+    this.onEvent(`passkeys: ${link.entry.name}'s passkeys were reset (${removed} removed)`);
+    return removed;
+  }
+
+  /**
+   * What the browser needs to ask for a passkey to decide the change `ticket`.
+   * Undefined when the person has no passkey.
+   */
+  async approvalOptions(
+    ownerId: string,
+    ticket: string,
+  ): Promise<PublicKeyCredentialRequestOptionsJSON | undefined> {
+    const passkeys = await this.store.list(ownerId);
+    if (passkeys.length === 0) return undefined;
+    const options = await generateAuthenticationOptions({
+      rpID: this.rpID,
+      allowCredentials: passkeys.map((p) => ({ id: p.credentialId, transports: p.transports })),
+      userVerification: 'required',
+      timeout: CHALLENGE_TTL_MS,
+    });
+    this.keepChallenge(`approve:${ticket}`, options.challenge);
+    return options;
+  }
+
+  /**
+   * Whether `response` is one of this person's passkeys answering the
+   * challenge made for `ticket`, with their face, finger or PIN.
+   *
+   * The challenge is spent either way. The passkey must be the owner's own:
+   * someone else's, however valid, decides nothing here.
+   */
+  async verifyApproval(ownerId: string, ticket: string, response: string): Promise<boolean> {
+    const expected = this.takeChallenge(`approve:${ticket}`);
+    const parsed = parseResponse<AuthenticationResponseJSON>(response);
+    if (!expected || !parsed) return false;
+    const passkey = (await this.store.list(ownerId)).find((p) => p.credentialId === parsed.id);
+    if (!passkey) {
+      this.onEvent(`passkeys: a passkey that is not the owner's was offered for a change; refused`);
+      return false;
+    }
+    let verification;
+    try {
+      verification = await verifyAuthenticationResponse({
+        response: parsed,
+        expectedChallenge: expected,
+        expectedOrigin: this.publicOrigin,
+        expectedRPID: this.rpID,
+        credential: {
+          id: passkey.credentialId,
+          publicKey: new Uint8Array(Buffer.from(passkey.publicKey, 'base64url')),
+          counter: passkey.signCount,
+          transports: passkey.transports,
+        },
+        requireUserVerification: true,
+      });
+    } catch {
+      // A bad signature, a wrong origin, a counter that went backwards (a
+      // cloned authenticator) all land here.
+      verification = undefined;
+    }
+    if (!verification?.verified) {
+      this.onEvent(`passkeys: a passkey response for a change did not verify; refused`);
+      return false;
+    }
+    // A passkey removed in the meantime is not counted as used, and decides nothing.
+    return this.store.recordUse(
+      ownerId,
+      passkey.credentialId,
+      verification.authenticationInfo.newCounter,
+      new Date(this.now()),
+    );
+  }
+
+  private keepChallenge(key: string, value: string): void {
+    const now = this.now();
+    for (const [k, c] of this.challenges) if (c.expiresAt <= now) this.challenges.delete(k);
+    this.challenges.set(key, { value, expiresAt: now + CHALLENGE_TTL_MS });
+  }
+
+  /** Single use: a challenge is gone once it has been read. */
+  private takeChallenge(key: string): string | undefined {
+    const hit = this.challenges.get(key);
+    this.challenges.delete(key);
+    return hit && hit.expiresAt > this.now() ? hit.value : undefined;
+  }
+}
+
+/** A passkey's name as shown and stored: one line, visible characters, 60 at most. */
+export function cleanLabel(label: string): string {
+  const text = Array.from(
+    withoutInvisible(label)
+      .replace(/[\s\p{Cc}]+/gu, ' ')
+      .trim(),
+  );
+  return text.length === 0 ? 'Passkey' : text.slice(0, MAX_LABEL_CHARS).join('');
+}
+
+/** The browser's JSON, if it is an object with an id; the library checks the rest. */
+function parseResponse<T extends { id: string }>(raw: string): T | undefined {
+  if (raw.length === 0 || raw.length > MAX_RESPONSE_CHARS) return undefined;
+  try {
+    const value: unknown = JSON.parse(raw);
+    if (typeof value !== 'object' || value === null) return undefined;
+    return typeof (value as { id?: unknown }).id === 'string' ? (value as T) : undefined;
+  } catch {
+    return undefined;
+  }
+}

@@ -29,6 +29,7 @@
     "@roster/redaction": "workspace:*",
     "@roster/refresher": "workspace:*",
     "@roster/vault": "workspace:*",
+    "@simplewebauthn/server": "^14.1.0",
     "express": "^4.22.3",
     "jose": "^6.2.8",
     "zod": "^4.6.6"

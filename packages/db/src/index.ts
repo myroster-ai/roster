@@ -5,5 +5,6 @@ export * from './account-directory';
 export * from './account-store';
 export * from './rls-posture';
 export * from './client-registry';
+export * from './passkey-store';
 export * from './migrate';
 export * from './query-errors';

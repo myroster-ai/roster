@@ -27,6 +27,14 @@ function harness(overrides: Partial<CliCommands> = {}) {
     stdio: async () => {
       calls.push('stdio');
     },
+    passkey: async (args) => {
+      calls.push(`passkey ${args.join(' ')}`);
+      return {
+        exitCode: 0,
+        stdout: ['https://roster.example.com/passkeys/add?e=eyJ.link'],
+        stderr: [],
+      };
+    },
     ...overrides,
   };
   const io = { out: (l: string) => out.push(l), err: (l: string) => err.push(l) };
@@ -162,5 +170,25 @@ describe('a failure', () => {
     });
     await h.run(['migrate']);
     expect([...h.out, ...h.err].join('\n')).not.toContain('s3cr3t-Pa55word');
+  });
+});
+
+describe('roster passkey', () => {
+  it('runs with its arguments, and prints the link as it is, not redacted', async () => {
+    const h = harness();
+    expect(await h.run(['passkey', 'alice', '--reset'])).toBe(0);
+    expect(h.calls).toEqual(['passkey alice --reset']);
+    expect(h.out).toEqual(['https://roster.example.com/passkeys/add?e=eyJ.link']);
+  });
+
+  it('reports a failure, redacted, as exit code 1', async () => {
+    const h = harness({
+      passkey: async () => {
+        throw new Error('boom rst_abcdefghijklmnopqrstuvwxyz0123456789ABCDEFG');
+      },
+    });
+    expect(await h.run(['passkey', 'alice'])).toBe(1);
+    expect(h.err.join('\n')).toContain('Roster passkey failed');
+    expect(h.err.join('\n')).not.toContain('rst_abcdefghij');
   });
 });

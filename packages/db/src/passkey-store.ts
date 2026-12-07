@@ -1,0 +1,262 @@
+/**
+ * Passkeys that approve changes (0003_approver_passkeys.sql).
+ *
+ * A person with a live passkey here approves every change on the approval
+ * page, with that passkey, and nowhere else. "Does this person have one?" is
+ * asked before every change, so it is the cheapest question here.
+ *
+ * Only public keys are stored. Every statement runs in the owner's scope, so
+ * the per-tenant row-level security policy is the backstop for the `owner_id`
+ * clauses below. Rows are never deleted: removing passkeys sets `removed_at`.
+ */
+
+import { and, eq, isNull, lt, sql } from 'drizzle-orm';
+import type { RosterDb } from './client';
+import { asUniqueViolation } from './account-directory';
+import { inOwnerScope } from './owner-scope';
+import { approverPasskeys, auditLog } from './schema';
+
+export interface StoredPasskey {
+  /** base64url, as the browser reports it. */
+  credentialId: string;
+  /** base64url of the COSE public key. */
+  publicKey: string;
+  signCount: number;
+  transports: string[];
+  label: string;
+  createdAt: Date;
+  lastUsedAt: Date | null;
+}
+
+export interface NewPasskey {
+  ownerId: string;
+  credentialId: string;
+  publicKey: string;
+  signCount: number;
+  transports: string[];
+  label: string;
+  /** The one-time link it was registered with. A link registers one passkey. */
+  enrollmentId: string;
+}
+
+/** The link was used already: it registered a passkey before. */
+export class PasskeyEnrollmentUsedError extends Error {
+  constructor() {
+    super('This link has been used. Ask for a new one.');
+    this.name = 'PasskeyEnrollmentUsedError';
+  }
+}
+
+/** This passkey is registered already. */
+export class PasskeyAlreadyRegisteredError extends Error {
+  constructor() {
+    super('This passkey is registered already.');
+    this.name = 'PasskeyAlreadyRegisteredError';
+  }
+}
+
+export interface PasskeyStore {
+  /** Whether the person has a live passkey. Asked before every change. */
+  hasAny(ownerId: string): Promise<boolean>;
+  /** The person's live passkeys, oldest first. */
+  list(ownerId: string): Promise<StoredPasskey[]>;
+  /**
+   * Keep a newly registered passkey.
+   *
+   * @throws PasskeyEnrollmentUsedError when its link registered one before.
+   * @throws PasskeyAlreadyRegisteredError when the passkey is here already.
+   */
+  add(passkey: NewPasskey): Promise<void>;
+  /**
+   * Note that a passkey approved something, and its use counter.
+   *
+   * The counter only moves forward. Returns false when the passkey is not the
+   * person's or was removed, so a caller never treats it as used.
+   */
+  recordUse(ownerId: string, credentialId: string, signCount: number, at: Date): Promise<boolean>;
+  /**
+   * Remove the person's passkeys, or only those registered before
+   * `createdBefore`. Returns how many were live and are now removed.
+   */
+  removeAll(ownerId: string, at: Date, createdBefore?: Date): Promise<number>;
+}
+
+const ENROLLMENT_UQ = 'approver_passkeys_enrollment_uq';
+const CREDENTIAL_UQ = 'approver_passkeys_credential_uq';
+
+type PasskeyRow = typeof approverPasskeys.$inferSelect;
+
+function toPasskey(row: PasskeyRow): StoredPasskey {
+  return {
+    credentialId: row.credentialId,
+    publicKey: row.publicKey,
+    signCount: row.signCount,
+    transports: row.transports,
+    label: row.label,
+    createdAt: row.createdAt,
+    lastUsedAt: row.lastUsedAt,
+  };
+}
+
+export class PostgresPasskeyStore implements PasskeyStore {
+  constructor(private readonly db: RosterDb) {}
+
+  private mine(ownerId: string) {
+    return and(eq(approverPasskeys.ownerId, ownerId), isNull(approverPasskeys.removedAt));
+  }
+
+  async hasAny(ownerId: string): Promise<boolean> {
+    return inOwnerScope(this.db, ownerId, async (tx) => {
+      const rows = await tx
+        .select({ one: sql<number>`1` })
+        .from(approverPasskeys)
+        .where(this.mine(ownerId))
+        .limit(1);
+      return rows.length > 0;
+    });
+  }
+
+  async list(ownerId: string): Promise<StoredPasskey[]> {
+    return inOwnerScope(this.db, ownerId, async (tx) => {
+      const rows = await tx
+        .select()
+        .from(approverPasskeys)
+        .where(this.mine(ownerId))
+        .orderBy(approverPasskeys.createdAt);
+      return rows.map(toPasskey);
+    });
+  }
+
+  async add(passkey: NewPasskey): Promise<void> {
+    try {
+      await inOwnerScope(this.db, passkey.ownerId, async (tx) => {
+        await tx.insert(approverPasskeys).values({
+          ownerId: passkey.ownerId,
+          credentialId: passkey.credentialId,
+          publicKey: passkey.publicKey,
+          signCount: passkey.signCount,
+          transports: passkey.transports,
+          label: passkey.label,
+          enrollmentId: passkey.enrollmentId,
+        });
+        // In the same transaction: the audit row commits with the passkey or
+        // not at all. The label only, never a key.
+        await tx.insert(auditLog).values({
+          ownerId: passkey.ownerId,
+          action: 'passkey.registered',
+          detail: { label: passkey.label },
+        });
+      });
+    } catch (err) {
+      const unique = asUniqueViolation(err);
+      if (unique?.constraintName === ENROLLMENT_UQ) throw new PasskeyEnrollmentUsedError();
+      if (unique?.constraintName === CREDENTIAL_UQ) throw new PasskeyAlreadyRegisteredError();
+      throw err;
+    }
+  }
+
+  async recordUse(
+    ownerId: string,
+    credentialId: string,
+    signCount: number,
+    at: Date,
+  ): Promise<boolean> {
+    return inOwnerScope(this.db, ownerId, async (tx) => {
+      const updated = await tx
+        .update(approverPasskeys)
+        .set({
+          signCount: sql`greatest(${approverPasskeys.signCount}, ${signCount})`,
+          lastUsedAt: at,
+        })
+        .where(and(this.mine(ownerId), eq(approverPasskeys.credentialId, credentialId)))
+        .returning({ id: approverPasskeys.id });
+      return updated.length > 0;
+    });
+  }
+
+  async removeAll(ownerId: string, at: Date, createdBefore?: Date): Promise<number> {
+    return inOwnerScope(this.db, ownerId, async (tx) => {
+      const removed = await tx
+        .update(approverPasskeys)
+        .set({ removedAt: at })
+        .where(
+          createdBefore
+            ? and(this.mine(ownerId), lt(approverPasskeys.createdAt, createdBefore))
+            : this.mine(ownerId),
+        )
+        .returning({ id: approverPasskeys.id });
+      if (removed.length > 0) {
+        await tx.insert(auditLog).values({
+          ownerId,
+          action: 'passkey.removed',
+          detail: { count: removed.length },
+        });
+      }
+      return removed.length;
+    });
+  }
+}
+
+interface MemoryRow extends StoredPasskey {
+  ownerId: string;
+  enrollmentId: string;
+  removedAt: Date | null;
+}
+
+/** In-memory store for dev and tests. Same contract, no persistence. */
+export class InMemoryPasskeyStore implements PasskeyStore {
+  private readonly rows: MemoryRow[] = [];
+
+  private mine(ownerId: string): MemoryRow[] {
+    return this.rows.filter((row) => row.ownerId === ownerId && row.removedAt === null);
+  }
+
+  async hasAny(ownerId: string): Promise<boolean> {
+    return this.mine(ownerId).length > 0;
+  }
+
+  async list(ownerId: string): Promise<StoredPasskey[]> {
+    return this.mine(ownerId).map(({ ownerId: _o, enrollmentId: _e, removedAt: _r, ...p }) => ({
+      ...p,
+      transports: [...p.transports],
+    }));
+  }
+
+  async add(passkey: NewPasskey): Promise<void> {
+    // Across removed rows too, as the unique indexes are.
+    if (this.rows.some((row) => row.enrollmentId === passkey.enrollmentId)) {
+      throw new PasskeyEnrollmentUsedError();
+    }
+    if (this.rows.some((row) => row.credentialId === passkey.credentialId)) {
+      throw new PasskeyAlreadyRegisteredError();
+    }
+    this.rows.push({
+      ...passkey,
+      transports: [...passkey.transports],
+      createdAt: new Date(),
+      lastUsedAt: null,
+      removedAt: null,
+    });
+  }
+
+  async recordUse(
+    ownerId: string,
+    credentialId: string,
+    signCount: number,
+    at: Date,
+  ): Promise<boolean> {
+    const row = this.mine(ownerId).find((r) => r.credentialId === credentialId);
+    if (!row) return false;
+    row.signCount = Math.max(row.signCount, signCount);
+    row.lastUsedAt = at;
+    return true;
+  }
+
+  async removeAll(ownerId: string, at: Date, createdBefore?: Date): Promise<number> {
+    const live = this.mine(ownerId).filter(
+      (row) => !createdBefore || row.createdAt < createdBefore,
+    );
+    for (const row of live) row.removedAt = at;
+    return live.length;
+  }
+}
