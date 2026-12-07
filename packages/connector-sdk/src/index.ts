@@ -298,6 +298,7 @@ export function defineConnector(def: ConnectorDefinition): ConnectorDefinition {
     names.add(t.name);
   }
   assertRedactable(def);
+  assertClassified(def);
   return def;
 }
 
@@ -346,6 +347,27 @@ export function assertRedactable(def: ConnectorDefinition): void {
   }
 }
 
+/**
+ * Refuse a connector with a tool that does not say whether it writes.
+ *
+ * The type requires `mutates`, but nothing that builds the release (esbuild)
+ * or runs from source (tsx) checks types, and a cast or a plain object gets
+ * past them anyway. A tool that slipped through would run as a read: no
+ * approval, and allowed on read-only accounts. Enforced at definition and at
+ * registration, like `assertRedactable`, for the same reason.
+ */
+export function assertClassified(def: ConnectorDefinition): void {
+  for (const t of def.tools) {
+    if (typeof (t as { mutates?: unknown }).mutates !== 'boolean') {
+      throw new Error(
+        `Connector "${def.id}" tool "${t.name}" does not say whether it writes. Set ` +
+          `mutates: true for anything that changes something, or false for a tool the ` +
+          `provider labels read-only.`,
+      );
+    }
+  }
+}
+
 export class ConnectorRegistry {
   private readonly byId = new Map<string, ConnectorDefinition>();
 
@@ -354,6 +376,7 @@ export class ConnectorRegistry {
       throw new Error(`Connector "${def.id}" is already registered`);
     }
     assertRedactable(def);
+    assertClassified(def);
     this.byId.set(def.id, def);
   }
 

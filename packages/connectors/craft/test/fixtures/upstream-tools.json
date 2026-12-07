@@ -1,0 +1,25 @@
+{
+  "_note": "Tool names, argument names, required arguments and read-only labels (annotations.readOnlyHint) of Craft's MCP server (mcp.craft.do/my/mcp), from its tools/list on 2026-12-07. Names only: no descriptions, no account data.",
+  "tools": {
+    "blocks_revert": {
+      "properties": ["revertInfo"],
+      "required": ["revertInfo"],
+      "readOnly": false
+    },
+    "craft_read": {
+      "properties": ["command"],
+      "required": ["command"],
+      "readOnly": true
+    },
+    "craft_write": {
+      "properties": ["command"],
+      "required": ["command"],
+      "readOnly": false
+    },
+    "craft_write_and_show": {
+      "properties": ["command"],
+      "required": ["command"],
+      "readOnly": false
+    }
+  }
+}

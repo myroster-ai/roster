@@ -6,6 +6,7 @@ import {
   upstreamToolName,
 } from '@roster/connector-sdk';
 import { craftConnector } from '../src/index';
+import fixture from './fixtures/upstream-tools.json';
 
 describe('craft connector definition', () => {
   it('is an HTTP connector on Craft’s official server', () => {
@@ -26,10 +27,16 @@ describe('craft connector definition', () => {
   });
 
   it('flags only the write tool as mutating', () => {
-    const byName = Object.fromEntries(
-      craftConnector.tools.map((t) => [t.name, t.mutates ?? false]),
-    );
+    const byName = Object.fromEntries(craftConnector.tools.map((t) => [t.name, t.mutates]));
     expect(byName).toEqual({ craft_read: false, craft_write: true });
+  });
+
+  it('maps only to tools on Craft’s server, and reads only what Craft labels read-only', () => {
+    const upstream = (fixture as { tools: Record<string, { readOnly: boolean }> }).tools;
+    for (const t of craftConnector.tools) {
+      expect(upstream, t.name).toHaveProperty([upstreamToolName(t)]);
+      if (!t.mutates) expect(upstream[upstreamToolName(t)]?.readOnly, t.name).toBe(true);
+    }
   });
 
   it('takes exactly one command string, and no account param', () => {

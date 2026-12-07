@@ -60,7 +60,8 @@ export interface ToolDescriptor {
  * default: the safe guess for a client is the cautious one.
  */
 export function connectorToolAnnotations(spec: ConnectorToolSpec): ToolAnnotations {
-  if (!spec.mutates) return { readOnlyHint: true, openWorldHint: true };
+  // Only an explicit false is a read: anything else is described as a write.
+  if (spec.mutates === false) return { readOnlyHint: true, openWorldHint: true };
   return {
     readOnlyHint: false,
     destructiveHint: spec.destructive !== false,
@@ -429,7 +430,9 @@ function changedSinceApproval(
  */
 export function isMutating(name: string, spec: ConnectorToolSpec | null): boolean {
   if (name === ROSTER_CALL) return true;
-  return spec?.mutates === true;
+  // Only an explicit false is a read. The connector SDK refuses a tool without
+  // a boolean, and this is the second line: whatever got past it asks first.
+  return spec?.mutates !== false;
 }
 
 /**

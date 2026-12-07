@@ -145,9 +145,16 @@ break.
   itself labels read-only (`readOnlyHint` in its tool list). Leaving it out does
   not compile: a read runs without approval, on read-only accounts too.
 - Save the provider's tool list as `test/fixtures/upstream-tools.json`: tool
-  names, argument names, required arguments and `readOnly`, no descriptions. The
+  names, argument names, required arguments and `readOnly`, no descriptions.
+  `FIXTURE=<path>` on `scripts/introspect-upstream.mjs` writes it. The
   connector's test checks every Roster tool against it (see
   `packages/connectors/linear`). Refresh it when the provider changes its tools.
+- A read that Roster builds itself rather than forwarding the provider's own
+  tool (Gmail's adapter, `cloudflare_get`) has no provider label to check. Its
+  own tests must show it cannot change anything: for example, that it only ever
+  sends a GET. A read the provider does not label read-only but that cannot
+  change anything is an exception: name it in the connector with the reason,
+  as `READS_CLOUDFLARE_DOES_NOT_LABEL` does, and test the list.
 - If the provider's tokens have a shape Roster's redaction does not already
   catch, declare the pattern in the connector and add a redaction test. Look at
   `packages/connectors/gmail` for an example.

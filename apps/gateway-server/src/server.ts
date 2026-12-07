@@ -106,13 +106,12 @@ interface ManagementTool {
    * Whether this tool needs human confirmation. REQUIRED, not optional —
    * that is the entire point.
    *
-   * The connector side declares `mutates?: true` and omission means read-only,
-   * which is a fine default for a tool that forwards a provider's own read. It
-   * is not fine here: management tools act on Roster itself, the most
-   * destructive thing Roster can do lives on this list, and "nobody wrote
-   * `mutates`" is indistinguishable from "somebody decided it was safe". Making
-   * the field mandatory means a new management tool cannot be added without
-   * someone answering the question.
+   * Management tools act on Roster itself, and the most destructive thing
+   * Roster can do lives on this list. "Nobody wrote `mutates`" is
+   * indistinguishable from "somebody decided it was safe", so the field is
+   * mandatory: a new management tool cannot be added without someone
+   * answering the question. Connector tools are held to the same rule
+   * (`assertClassified` in the connector SDK).
    */
   mutates: boolean;
   /**

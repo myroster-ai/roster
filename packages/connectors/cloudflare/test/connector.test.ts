@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { ConnectorRegistry, upstreamArguments, upstreamToolName } from '@roster/connector-sdk';
-import { cloudflareConnector } from '../src/index';
+import { cloudflareConnector, READS_CLOUDFLARE_DOES_NOT_LABEL } from '../src/index';
+import fixture from './fixtures/upstream-tools.json';
 
 const tool = (name: string) => {
   const spec = cloudflareConnector.tools.find((t) => t.name === name);
@@ -44,6 +45,35 @@ describe('cloudflare connector definition', () => {
       cloudflare_search_api: 'search',
       cloudflare_search_docs: 'docs',
     });
+  });
+
+  const upstream = (
+    fixture as {
+      tools: Record<string, { properties: string[]; required: string[]; readOnly: boolean }>;
+    }
+  ).tools;
+
+  it("maps only to tools on Cloudflare's server", () => {
+    for (const t of cloudflareConnector.tools) {
+      expect(upstream, t.name).toHaveProperty([upstreamToolName(t)]);
+    }
+  });
+
+  it('treats as a read only what Cloudflare labels read-only, or a named exception', () => {
+    // A read runs without approval, on read-only accounts too. Cloudflare's
+    // own label decides, except for the reads listed with their reasons in
+    // READS_CLOUDFLARE_DOES_NOT_LABEL. The list cannot grow unnoticed, and an
+    // entry Cloudflare starts labelling read-only must come off it.
+    const reads = cloudflareConnector.tools.filter((t) => !t.mutates).map((t) => t.name);
+    for (const name of Object.keys(READS_CLOUDFLARE_DOES_NOT_LABEL)) {
+      expect(reads, `${name} is listed but is not a read`).toContain(name);
+    }
+    for (const t of cloudflareConnector.tools.filter((x) => !x.mutates)) {
+      const labelled = upstream[upstreamToolName(t)]?.readOnly === true;
+      expect(labelled, `${t.name}: labelled read-only XOR listed as an exception`).toBe(
+        !Object.hasOwn(READS_CLOUDFLARE_DOES_NOT_LABEL, t.name),
+      );
+    }
   });
 
   it('approves the change tool and nothing that only reads', () => {
