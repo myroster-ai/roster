@@ -6,7 +6,7 @@
 
 import type { Server as HttpServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { OwnerResolver } from '../src/auth';
 import { createApp, logUnhandledRejection, throttleLines } from '../src/http';
 
@@ -51,6 +51,7 @@ describe('a server error on /mcp', () => {
         throw new Error(`connection to db-internal.example:5432 failed with ${SECRET}`);
       },
     };
+    const spy = vi.spyOn(console, 'log').mockImplementation(() => undefined);
     const res = await fetch(`${await start(broken)}/mcp`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -58,6 +59,11 @@ describe('a server error on /mcp', () => {
     });
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual({ error: 'server_error' });
+    // The operator still learns why, redacted.
+    const logged = spy.mock.calls.map((c) => String(c[0])).join('\n');
+    expect(logged).toMatch(/mcp: a request failed \(Error: connection to db-internal/);
+    expect(logged).not.toContain(SECRET);
+    spy.mockRestore();
   });
 });
 
@@ -91,6 +97,6 @@ describe('logUnhandledRejection', () => {
     expect(() => listener('a string')).not.toThrow();
     expect(out[0]).toMatch(/^unhandled rejection \(Error: upstream said /);
     expect(out.join('\n')).not.toContain(SECRET);
-    expect(out[1]).toBe('unhandled rejection (string)');
+    expect(out[1]).toBe('unhandled rejection (a string)');
   });
 });

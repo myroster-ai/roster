@@ -124,19 +124,20 @@ export function isDevMode(env: Env): boolean {
  * boot, except in dev mode and when the operator sets
  * ROSTER_ALLOW_UNENFORCED_RLS=1 on purpose.
  *
- * Only a verdict refuses. A posture the database could not report (`unknown`)
- * only warns, as the probe failing does: an unreachable database must not
- * become a new reason the server will not start.
+ * Any answer the database gives that is not "enforced" refuses, including one
+ * where it could not report the role's privileges, as the sweep check does. A
+ * probe that cannot run at all only warns (see buildDeps): an unreachable
+ * database must not become a new reason the server will not start.
  */
 export function refuseUnenforcedRls(posture: RlsPosture, env: Env): void {
-  if (posture.enforced || posture.role === 'unknown') return;
+  if (posture.enforced) return;
   if (isDevMode(env) || env.ROSTER_ALLOW_UNENFORCED_RLS === '1') return;
   throw new Error(
     `Postgres row-level security is not enforced: ${posture.reason} (connected as ` +
       `"${posture.role}"). Every person's rows would be readable by every query, with ` +
       `isolation left to Roster's own filters. Point DATABASE_URL at the roster_app role ` +
-      `(docs/configuration.md, "Database roles"), or set ROSTER_ALLOW_UNENFORCED_RLS=1 to ` +
-      `start anyway.`,
+      `and ROSTER_REFRESHER_DATABASE_URL at roster_refresher (docs/configuration.md, ` +
+      `"Database roles"), or set ROSTER_ALLOW_UNENFORCED_RLS=1 to start anyway.`,
   );
 }
 

@@ -434,6 +434,10 @@ describe('SSRF and transport hardening', () => {
       'https://[0:0:0:0:0:ffff:127.0.0.1]/x',
       'https://[::a9fe:a9fe]/x',
       'https://[64:ff9b::a9fe:a9fe]/x',
+      'https://[::ffff:0:7f00:1]/x', // IPv4-translated
+      'https://[2002:a9fe:a9fe::]/x', // 6to4
+      'https://[2001:0:4136:e378::1]/x', // Teredo
+      'https://[fec0::1]/x', // site-local
       // Unspecified, shared, multicast and reserved space.
       'https://[::]/x',
       'https://0.0.0.0/x',

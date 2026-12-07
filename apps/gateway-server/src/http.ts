@@ -59,6 +59,11 @@ export function throttleLines(
   const recent = new Map<string, { until: number; held: number }>();
   return (line) => {
     const t = now();
+    // Forget lines whose window has passed, so the map holds only those seen
+    // in the last window, whatever text a caller puts in them.
+    if (recent.size > 100) {
+      for (const [key, value] of recent) if (value.until <= t) recent.delete(key);
+    }
     const entry = recent.get(line);
     if (entry && t < entry.until) {
       entry.held += 1;
@@ -77,7 +82,11 @@ export function throttleLines(
  */
 export function logUnhandledRejection(write: (line: string) => void): (reason: unknown) => void {
   return (reason) => {
-    const text = reason instanceof Error ? `${reason.name}: ${reason.message}` : typeof reason;
+    // The stack says where it came from; the image keeps source maps for it.
+    const text =
+      reason instanceof Error
+        ? (reason.stack ?? `${reason.name}: ${reason.message}`)
+        : String(reason).slice(0, 2000);
     write(`unhandled rejection (${redactSecrets(text)})`);
   };
 }
@@ -275,6 +284,10 @@ export function createApp(opts: AppOptions): {
       (err: unknown) => {
         // The reason goes to the log, redacted; the caller gets the same answer
         // as any other server error, with nothing of Roster's insides in it.
+        // Unlike the final error handler below, the reason IS logged: it comes
+        // from Roster's own code (owner lookup, sessions, the database), not
+        // from parsing a stranger's body, and without it an operator cannot
+        // tell a database outage from a bug.
         const reason = err instanceof Error ? `${err.name}: ${err.message}` : 'unknown error';
         log(`mcp: a request failed (${reason})`);
         if (!res.headersSent) res.status(500).json({ error: 'server_error' });

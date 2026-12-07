@@ -16,15 +16,25 @@ import type { FetchLike } from '@modelcontextprotocol/sdk/shared/transport.js';
 import type { ForwardRequest, ForwardResult, UpstreamCaller } from '@roster/connector-sdk';
 import { VERSION } from './version.js';
 
-/** How long the handshake, and then the call, may each take. */
-export const UPSTREAM_TIMEOUT_MS = 60_000;
+/**
+ * How long the handshake, and then the call, may each take. The whole call,
+ * whatever it is waiting on, ends at twice this.
+ */
+const UPSTREAM_TIMEOUT_MS = 60_000;
 
 /**
  * The largest answer read from a provider. Far above any page or list an
  * assistant can use, and small enough that a few at once cannot exhaust the
  * process. Gmail's adapter, which reads Google's API itself, has its own limits.
  */
-export const MAX_UPSTREAM_RESPONSE_BYTES = 10 * 1024 * 1024;
+const MAX_UPSTREAM_RESPONSE_BYTES = 10 * 1024 * 1024;
+
+export class UpstreamTimeoutError extends Error {
+  constructor(provider: string, ms: number) {
+    super(`${provider} did not answer within ${Math.round(ms / 1000)} seconds. Try again later.`);
+    this.name = 'UpstreamTimeoutError';
+  }
+}
 
 export class UpstreamTooLargeError extends Error {
   constructor(provider: string, maxBytes: number) {
@@ -46,9 +56,14 @@ function formatBytes(n: number): string {
  * a streamed (SSE) answer's read error does not always reach the caller, which
  * would otherwise wait out the whole timeout.
  *
- * Redirect responses are passed through as they are: the MCP client reads
- * their status and Location to decide whether to follow them.
+ * Every status is counted, redirects included: the MCP client reads the body
+ * of a redirect it does not follow. The status and headers are kept, so it can
+ * still judge the redirect, and the statuses that never have a body are
+ * passed through as they are.
  */
+/** Statuses a Response cannot be built with a body for (Fetch standard). */
+const NULL_BODY_STATUSES = new Set([101, 103, 204, 205, 304]);
+
 export function capResponseBytes(
   base: FetchLike,
   maxBytes: number,
@@ -56,7 +71,7 @@ export function capResponseBytes(
 ): FetchLike {
   return async (url, init) => {
     const res = await base(url, init);
-    if (!res.body || (res.status >= 300 && res.status < 400)) return res;
+    if (!res.body || NULL_BODY_STATUSES.has(res.status)) return res;
     let seen = 0;
     const counted = res.body.pipeThrough(
       new TransformStream<Uint8Array, Uint8Array>({
@@ -87,10 +102,7 @@ export class HttpUpstreamCaller implements UpstreamCaller {
   private readonly timeoutMs: number;
   private readonly maxResponseBytes: number;
 
-  constructor(
-    limits: HttpUpstreamLimits = {},
-    private readonly baseFetch: FetchLike = fetch,
-  ) {
+  constructor(limits: HttpUpstreamLimits = {}) {
     this.timeoutMs = limits.timeoutMs ?? UPSTREAM_TIMEOUT_MS;
     this.maxResponseBytes = limits.maxResponseBytes ?? MAX_UPSTREAM_RESPONSE_BYTES;
   }
@@ -99,17 +111,25 @@ export class HttpUpstreamCaller implements UpstreamCaller {
     if (req.upstream.kind !== 'http') {
       throw new Error(`HttpUpstreamCaller cannot handle upstream kind "${req.upstream.kind}"`);
     }
-    // Rejected the moment an answer passes the limit, and raced against the
-    // call so the caller hears it then. Marked handled: an overflow can also
-    // come after the race is settled (a late SSE event), with nobody waiting.
-    let overflowed!: (err: Error) => void;
-    const tooLarge = new Promise<never>((_, reject) => {
-      overflowed = reject;
+    // Rejected the moment an answer passes the size limit, or the whole call
+    // passes its deadline, and raced against each step so the caller hears it
+    // then. The SDK times out each request, but not every message it sends:
+    // the handshake's closing notification has no timeout of its own, and a
+    // streamed (SSE) answer's read error does not always reach the caller.
+    // Marked handled: it can also reject after the race is settled.
+    let stop!: (err: Error) => void;
+    const stopped = new Promise<never>((_, reject) => {
+      stop = reject;
     });
-    tooLarge.catch(() => undefined);
-    const fetchCapped = capResponseBytes(this.baseFetch, this.maxResponseBytes, () => {
+    stopped.catch(() => undefined);
+    const deadlineMs = 2 * this.timeoutMs; // the handshake, then the call
+    const deadline = setTimeout(
+      () => stop(new UpstreamTimeoutError(req.connectorId, deadlineMs)),
+      deadlineMs,
+    );
+    const fetchCapped = capResponseBytes(fetch, this.maxResponseBytes, () => {
       const err = new UpstreamTooLargeError(req.connectorId, this.maxResponseBytes);
-      overflowed(err);
+      stop(err);
       return err;
     });
 
@@ -123,13 +143,15 @@ export class HttpUpstreamCaller implements UpstreamCaller {
       // A fresh MCP session per call, so every call pays a full handshake.
       // Holding warm upstream sessions per (owner, provider, account) would save
       // it; not done yet.
-      await Promise.race([client.connect(transport, options), tooLarge]);
+      await Promise.race([client.connect(transport, options), stopped]);
       const res = (await Promise.race([
         client.callTool({ name: req.tool, arguments: req.args }, undefined, options),
-        tooLarge,
+        stopped,
       ])) as { content?: unknown; isError?: boolean };
       return { content: res.content ?? res, isError: res.isError === true };
     } finally {
+      clearTimeout(deadline);
+      // Aborts whatever is still in flight, a stalled request included.
       await client.close().catch(() => undefined);
     }
   }

@@ -35,8 +35,8 @@ export const FETCH_TIMEOUT_MS = 10_000;
  * Checked on the parsed address, not on the text. The URL parser already turns
  * `0x7f.1`, `2130706433` and `127.1` into `127.0.0.1`, and BlockList matches an
  * IPv4-mapped IPv6 address (`[::ffff:a9fe:a9fe]`) against the IPv4 ranges. The
- * IPv6 forms that carry an IPv4 address any other way (IPv4-compatible `::/96`,
- * NAT64 `64:ff9b::/96`) are refused outright.
+ * IPv6 forms that carry an IPv4 address any other way (IPv4-compatible,
+ * IPv4-translated, NAT64, 6to4, Teredo) are refused outright.
  *
  * This is a literal-address check, NOT rebinding-proof: a hostname resolving to
  * a private address still passes. Closing that needs resolution-and-pin at
@@ -62,6 +62,10 @@ for (const [network, prefix] of [
   ['::', 96], // unspecified, loopback and IPv4-compatible
   ['64:ff9b::', 96], // NAT64
   ['64:ff9b:1::', 48], // local-use NAT64
+  ['::ffff:0:0:0', 96], // SIIT (IPv4-translated)
+  ['2001::', 32], // Teredo
+  ['2002::', 16], // 6to4
+  ['fec0::', 10], // site-local (deprecated)
   ['100::', 64], // discard
   ['fc00::', 7], // unique-local
   ['fe80::', 10], // link-local

@@ -9,6 +9,18 @@ always listed under "Changed" or "Removed" with what to do about them.
 
 ## [Unreleased]
 
+### Changed
+
+- **Roster refuses to start when the database does not enforce row-level
+  security**, for example when `DATABASE_URL` is a superuser or the tables'
+  owner. It used to log a warning and carry on, with each person's data kept
+  apart only by Roster's own queries. The bundled Docker Compose and the
+  Railway setup in docs/deployment.md already connect as `roster_app` and are
+  not affected. If yours does not, point `DATABASE_URL` at `roster_app` and
+  `ROSTER_REFRESHER_DATABASE_URL` at `roster_refresher`, or set
+  `ROSTER_ALLOW_UNENFORCED_RLS=1` to start anyway (docs/configuration.md,
+  "Database roles").
+
 ### Security
 
 - Every connector tool now states whether it changes anything. Before, a tool
@@ -26,13 +38,18 @@ always listed under "Changed" or "Removed" with what to do about them.
   connector without one of these checks fails the build.
 - Provider discovery refuses private and metadata addresses however they are
   written. Before, `https://[::ffff:169.254.169.254]/`, NAT64 addresses,
-  `100.64.0.0/10`, `[::]` and `localhost.` passed the check, so a provider's
+  6to4 and Teredo addresses, `100.64.0.0/10`, `[::]` and `localhost.` passed
+  the check, so a provider's
   compromised metadata could point a token request at them. Addresses are now
   parsed and compared with address ranges, not matched as text.
-- An app's answer is limited to 10 MB and each call to 60 seconds. Before, one
-  slow or endless answer could take the memory of the single gateway process
-  that serves everybody. Past the limit Roster stops reading and tells the
-  assistant to ask for less.
+- An answer from an app's MCP server is limited to 10 MB. Before, one endless
+  answer could take the memory of the single gateway process that serves
+  everybody. Past the limit Roster stops reading and tells the assistant to ask
+  for less. A file larger than about 7 MB, which the app sends as text, no
+  longer comes through. Each request already had the MCP library's 60-second
+  timeout; now the whole call also ends after two minutes, including the step
+  of the handshake that had no timeout. Gmail, which Roster calls through
+  Google's API, already had its own limits.
 - A server error on `/mcp` answers `server_error`, as every other route does.
   It used to return the error's own text, redacted, which could name internal
   hosts.
@@ -42,16 +59,6 @@ always listed under "Changed" or "Removed" with what to do about them.
   the rest, so nobody can fill the log by sending bad tokens.
 - A rejected promise that nothing handled is logged instead of ending the
   process, which would lose every pending approval.
-
-### Changed
-
-- **Roster refuses to start when the database does not enforce row-level
-  security**, for example when `DATABASE_URL` is a superuser or the tables'
-  owner. It used to log a warning and carry on, with each person's data kept
-  apart only by Roster's own queries. The bundled Docker Compose and the
-  Railway setup in docs/deployment.md already connect as `roster_app` and are
-  not affected. If yours does not, point `DATABASE_URL` at `roster_app`, or set
-  `ROSTER_ALLOW_UNENFORCED_RLS=1` to start anyway (docs/configuration.md).
 
 ## [0.8.0] - 2026-12-07
 

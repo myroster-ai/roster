@@ -525,16 +525,16 @@ describe('tenant isolation at startup (ROSTER-9)', () => {
     );
   });
 
-  it('starts when it is enforced, or when the database could not say', () => {
+  it('starts when it is enforced, and refuses when the database could not report it', () => {
     expect(() => refuseUnenforcedRls({ role: 'roster_app', enforced: true }, {})).not.toThrow();
-    // A posture the catalog could not report is not a verdict: it only warns,
-    // as a probe that cannot run does.
+    // No row from the catalog is an answer, not an unreachable database: it
+    // refuses, as the sweep check does. A probe that cannot run only warns.
     expect(() =>
       refuseUnenforcedRls(
         { role: 'unknown', enforced: false, reason: 'could not read role privileges' },
         {},
       ),
-    ).not.toThrow();
+    ).toThrow(/could not read role privileges/);
   });
 
   it('starts anyway in dev mode, or when the operator opts in with exactly 1', () => {
