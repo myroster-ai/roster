@@ -9,11 +9,11 @@
     "id": "1475870952"
   },
   "websiteUrl": "https://myroster.ai",
-  "version": "0.7.1",
+  "version": "0.8.0",
   "packages": [
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/myroster-ai/roster:0.7.1",
+      "identifier": "ghcr.io/myroster-ai/roster:0.8.0",
       "runtimeHint": "docker",
       "transport": {
         "type": "streamable-http",
