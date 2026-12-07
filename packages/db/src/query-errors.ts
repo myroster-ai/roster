@@ -49,15 +49,15 @@ export async function driverErrors<T>(query: PromiseLike<T>): Promise<T> {
 const UNIQUE_VIOLATION = '23505';
 
 /** Thrown when the DB rejects a write that the pre-check thought was safe. */
-export class DirectoryUniqueViolationError extends Error {
+export class UniqueViolationError extends Error {
   constructor(readonly constraintName: string) {
     super(`unique violation: ${constraintName}`);
-    this.name = 'DirectoryUniqueViolationError';
+    this.name = 'UniqueViolationError';
   }
 }
 
 /** Postgres driver errors are untyped; pull out SQLSTATE + constraint safely. */
-export function asUniqueViolation(err: unknown): DirectoryUniqueViolationError | null {
+export function asUniqueViolation(err: unknown): UniqueViolationError | null {
   if (typeof err !== 'object' || err === null) return null;
   const e = err as { code?: unknown; constraint_name?: unknown; constraint?: unknown };
   if (e.code !== UNIQUE_VIOLATION) return null;
@@ -68,5 +68,5 @@ export function asUniqueViolation(err: unknown): DirectoryUniqueViolationError |
     (typeof e.constraint_name === 'string' && e.constraint_name) ||
     (typeof e.constraint === 'string' && e.constraint) ||
     'unknown';
-  return new DirectoryUniqueViolationError(name);
+  return new UniqueViolationError(name);
 }

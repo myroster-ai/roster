@@ -71,7 +71,7 @@ async function link(kind: LinkKind): Promise<string> {
     publicOrigin: ORIGIN,
     entry: ALICE,
   });
-  return new URL(url).searchParams.get(kind === 'add' ? 'e' : 'r') as string;
+  return new URL(url).searchParams.get(kind === 'off' ? 'r' : 'e') as string;
 }
 
 const form = (path: string, fields: Record<string, string>, origin = ORIGIN) =>
@@ -113,7 +113,7 @@ describe('the add page', () => {
   });
 
   it('does not open with anything else: a reset link, an edited link, or none', async () => {
-    for (const e of [await link('reset'), `${await link('add')}x`, '']) {
+    for (const e of [await link('off'), `${await link('add')}x`, '']) {
       expect((await fetch(`${base}/passkeys/add?e=${e}`)).status).toBe(400);
       expect((await options(e)).status).toBe(400);
     }
@@ -170,30 +170,30 @@ describe('the reset page', () => {
   it('lists what it would remove, removes it when the button is pressed, and works once', async () => {
     await store.removeAll(ALICE.ownerId, new Date());
     await addPasskey(await link('add'), new SoftPasskey(), 'Old phone');
-    const r = await link('reset');
+    const r = await link('off');
 
-    const page = await fetch(`${base}/passkeys/reset?r=${r}`);
+    const page = await fetch(`${base}/passkeys/off?r=${r}`);
     const html = await page.text();
     expect(page.status).toBe(200);
     expect(html).toContain('Old phone');
     expect(html).not.toContain('<script>');
     expect(await store.hasAny(ALICE.ownerId)).toBe(true);
 
-    const res = await form('/passkeys/reset', { r });
+    const res = await form('/passkeys/off', { r });
     expect(res.status).toBe(200);
     expect(await res.text()).toContain('Removed one passkey');
     expect(await store.hasAny(ALICE.ownerId)).toBe(false);
 
     await addPasskey(await link('add'), new SoftPasskey(), 'New phone');
-    const again = await form('/passkeys/reset', { r });
+    const again = await form('/passkeys/off', { r });
     expect(again.status).toBe(400);
     expect(await again.text()).toContain('This link has been used');
     expect(await store.hasAny(ALICE.ownerId)).toBe(true);
   });
 
   it('does not open with an add link, and refuses a post from another site', async () => {
-    const r = await link('reset');
-    expect((await fetch(`${base}/passkeys/reset?r=${await link('add')}`)).status).toBe(400);
-    expect((await form('/passkeys/reset', { r }, 'https://evil.example')).status).toBe(403);
+    const r = await link('off');
+    expect((await fetch(`${base}/passkeys/off?r=${await link('add')}`)).status).toBe(400);
+    expect((await form('/passkeys/off', { r }, 'https://evil.example')).status).toBe(403);
   });
 });

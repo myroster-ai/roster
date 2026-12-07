@@ -61,12 +61,14 @@ export interface PasskeyStore {
   /** The person's live passkeys, oldest first. */
   list(ownerId: string): Promise<StoredPasskey[]>;
   /**
-   * Keep a newly registered passkey.
+   * Keep a newly registered passkey. With `replace`, the person's other
+   * passkeys are removed in the same transaction, so there is no moment in
+   * which they have none: a lost passkey is replaced, not reset.
    *
    * @throws PasskeyLinkUsedError when its link registered one before.
    * @throws PasskeyAlreadyRegisteredError when the passkey is here already.
    */
-  add(passkey: NewPasskey): Promise<void>;
+  add(passkey: NewPasskey, opts?: { replace?: boolean }): Promise<void>;
   /**
    * Note that a passkey approved something, and its use counter.
    *
@@ -133,9 +135,18 @@ export class PostgresPasskeyStore implements PasskeyStore {
     });
   }
 
-  async add(passkey: NewPasskey): Promise<void> {
+  async add(passkey: NewPasskey, opts: { replace?: boolean } = {}): Promise<void> {
     try {
       await inOwnerScope(this.db, passkey.ownerId, async (tx) => {
+        // Before the insert, in its transaction: if the insert is refused (a
+        // used link, a known passkey), the old passkeys stay.
+        const replaced = opts.replace
+          ? await tx
+              .update(approverPasskeys)
+              .set({ removedAt: sql`now()` })
+              .where(this.mine(passkey.ownerId))
+              .returning({ id: approverPasskeys.id })
+          : [];
         await tx.insert(approverPasskeys).values({
           ownerId: passkey.ownerId,
           credentialId: passkey.credentialId,
@@ -150,7 +161,9 @@ export class PostgresPasskeyStore implements PasskeyStore {
         await tx.insert(auditLog).values({
           ownerId: passkey.ownerId,
           action: 'passkey.registered',
-          detail: { label: passkey.label },
+          detail: opts.replace
+            ? { label: passkey.label, replaced: replaced.length }
+            : { label: passkey.label },
         });
       });
     } catch (err) {
@@ -240,7 +253,7 @@ export class InMemoryPasskeyStore implements PasskeyStore {
     }));
   }
 
-  async add(passkey: NewPasskey): Promise<void> {
+  async add(passkey: NewPasskey, opts: { replace?: boolean } = {}): Promise<void> {
     // Across removed rows too, as the unique indexes are.
     if (this.rows.some((row) => row.enrollmentId === passkey.enrollmentId)) {
       throw new PasskeyLinkUsedError();
@@ -248,6 +261,7 @@ export class InMemoryPasskeyStore implements PasskeyStore {
     if (this.rows.some((row) => row.credentialId === passkey.credentialId)) {
       throw new PasskeyAlreadyRegisteredError();
     }
+    if (opts.replace) for (const row of this.mine(passkey.ownerId)) row.removedAt = new Date();
     this.rows.push({
       ...passkey,
       transports: [...passkey.transports],

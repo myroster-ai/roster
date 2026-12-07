@@ -372,6 +372,23 @@ describe('asking for a change from a client that cannot show the prompt', () => 
     expect(approvals.peek(ticket)).toBeDefined();
   });
 
+  it('does not count a post with no token at all, which an expired browser sends', async () => {
+    const { ticket } = await ask();
+    for (let i = 0; i < 6; i++) {
+      const res = await post({ t: ticket, decision: 'approve' });
+      expect(await res.text()).toContain('Enter your Roster token to decide.');
+    }
+    expect(approvals.peek(ticket)).toBeDefined();
+  });
+
+  it('says the link expired, not that tries ran out, when a decided change is posted again', async () => {
+    const { ticket } = await ask();
+    expect((await post({ t: ticket, decision: 'approve', token: aliceToken })).status).toBe(200);
+    const again = await post({ t: ticket, decision: 'approve', token: generateToken() });
+    expect(again.status).toBe(400);
+    expect(await again.text()).toContain('Link expired');
+  });
+
   it('makes the change with the person’s token, once, and remembers the browser', async () => {
     const before = upstream.calls.length;
     const { ticket } = await ask('Approved on the page');

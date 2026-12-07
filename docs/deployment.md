@@ -243,16 +243,28 @@ with the same settings in the environment.
 The command reads those settings and nothing else: no database, and nothing
 is sent anywhere. The link names the person and the address of your Roster.
 
-**A lost passkey.** `roster passkey alice --reset` prints a link that shows the
+**A lost passkey.** `roster passkey alice --reset` prints a link that replaces
+the person's passkeys: they create a new one on the page, and only then are
+the old ones removed, in the same step. Passkey approval stays on throughout,
+so there is no moment in which their token approves changes again. Like an
+add link, it works once and for 15 minutes.
+
+**Turning it off.** `roster passkey alice --off` prints a link that shows the
 person's passkeys and removes them when you press the button. Their changes
-are then approved in the prompt, or with their token, until they register a
-new one. Like an add link, it works once and for 15 minutes.
+are then approved in the prompt, or with their token, again. Changes that
+were already waiting for a passkey still need one; they expire unapproved.
 
 The links are signed with the clock of the computer that makes them, so make
 them on one whose clock is set automatically.
 
 **If you turn sign-in off** while someone has a passkey, their changes are
-refused rather than sent back to the prompt. Reset their passkey first.
+refused rather than sent back to the prompt. Turn their passkey approval off
+first (`--off`), while sign-in is still on.
+
+**Browsers.** Passkeys need a current browser. Safari before 16.4 (iOS and
+macOS 16.0 to 16.3) leaves out a header the approval page relies on to tell
+its own form from another site's, so there the page refuses, and nothing is
+changed. The page that takes a token has the same limit.
 
 ### Who can reach it
 

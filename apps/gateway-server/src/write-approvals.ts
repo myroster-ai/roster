@@ -54,6 +54,11 @@ export interface PendingChangeView {
   ownerName: string;
   request: Omit<WriteRequest, 'perform'>;
   expiresAt: number;
+  /**
+   * It was sent here because its person approves with a passkey, so only a
+   * passkey decides it, even if their passkeys are removed meanwhile.
+   */
+  passkeyOnly: boolean;
 }
 
 export type Decision = 'approve' | 'decline';
@@ -71,11 +76,13 @@ interface Pending {
   createdAt: number;
   /** Attempts to decide it that did not prove who was deciding. */
   failures: number;
+  passkeyOnly: boolean;
 }
 
 /**
- * Attempts to decide one change that may fail before it is dropped: a wrong or
- * missing token, or a passkey that did not confirm it. Guessing is hopeless
+ * Attempts to decide one change that may fail before it is dropped: a wrong
+ * token, or a passkey answer that did not confirm it. (Sending none is not an
+ * attempt: a browser whose remembered approval expired does that.) Guessing is hopeless
  * anyway (a token is 256 bits, a passkey answer cannot be forged); this keeps
  * each change from being something to keep trying against.
  */
@@ -128,6 +135,7 @@ export class WriteApprovals implements ApprovalLinks {
   offer(
     ownerId: string,
     request: WriteRequest & { perform: () => Promise<ApprovalOutcome> },
+    opts: { passkeyOnly?: boolean } = {},
   ): { url: string; expiresInMinutes: number } {
     this.sweep();
     const mine = [...this.pending.entries()].filter(([, p]) => p.ownerId === ownerId);
@@ -143,6 +151,7 @@ export class WriteApprovals implements ApprovalLinks {
       perform,
       createdAt: this.now(),
       failures: 0,
+      passkeyOnly: opts.passkeyOnly ?? false,
     });
     this.onEvent(
       `approvals: link made for ${this.nameOf(ownerId)}: ${shown.tool} on ${shown.provider} ` +
@@ -163,6 +172,7 @@ export class WriteApprovals implements ApprovalLinks {
       ownerName: this.nameOf(hit.ownerId),
       request: hit.request,
       expiresAt: hit.createdAt + this.ttlMs,
+      passkeyOnly: hit.passkeyOnly,
     };
   }
 
@@ -246,19 +256,20 @@ export class WriteApprovals implements ApprovalLinks {
 
   /**
    * Count a failed attempt to decide a change. The last one allowed drops it,
-   * and nothing is changed. Returns true when the change is gone.
+   * and nothing is changed. "gone" when there was no change to count against:
+   * decided already, expired, or never there.
    */
-  failedAttempt(ticket: string): boolean {
+  failedAttempt(ticket: string): 'counted' | 'dropped' | 'gone' {
     const hit = this.live(ticket);
-    if (!hit) return true;
+    if (!hit) return 'gone';
     hit.failures += 1;
-    if (hit.failures < MAX_FAILED_ATTEMPTS) return false;
+    if (hit.failures < MAX_FAILED_ATTEMPTS) return 'counted';
     this.pending.delete(ticket);
     this.onEvent(
       `approvals: a change for ${this.nameOf(hit.ownerId)} was dropped after ` +
         `${MAX_FAILED_ATTEMPTS} attempts that did not confirm it`,
     );
-    return true;
+    return 'dropped';
   }
 
   /**

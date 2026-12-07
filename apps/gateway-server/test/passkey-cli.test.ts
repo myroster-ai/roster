@@ -34,17 +34,26 @@ describe('roster passkey', () => {
     expect(result.exitCode).toBe(0);
     const url = linkIn(result.stdout);
     expect(url.origin + url.pathname).toBe('https://roster.example.com/passkeys/add');
-    expect((await server.readLink('add', url.searchParams.get('e') ?? ''))?.entry.name).toBe(
+    expect((await server.readLink(['add'], url.searchParams.get('e') ?? ''))?.entry.name).toBe(
       'alice',
     );
     expect(result.stdout.join('\n')).toContain('Never paste it into an assistant');
   });
 
-  it('prints a reset link with --reset', async () => {
+  it('prints a link that replaces their passkeys with --reset, on the add page', async () => {
     const result = await runPasskeyCli(['alice', '--reset'], ENV);
     const url = linkIn(result.stdout);
-    expect(url.pathname).toBe('/passkeys/reset');
-    expect(await server.readLink('reset', url.searchParams.get('r') ?? '')).toBeDefined();
+    expect(url.pathname).toBe('/passkeys/add');
+    const op = await server.readLink(['add', 'replace'], url.searchParams.get('e') ?? '');
+    expect(op?.kind).toBe('replace');
+  });
+
+  it('prints a link that turns passkey approval off with --off', async () => {
+    const result = await runPasskeyCli(['alice', '--off'], ENV);
+    const url = linkIn(result.stdout);
+    expect(url.pathname).toBe('/passkeys/off');
+    expect((await server.readLink(['off'], url.searchParams.get('r') ?? ''))?.kind).toBe('off');
+    expect(result.stdout.join('\n')).toContain('can turn off their passkey approval');
   });
 
   it('refuses a name that is not in ROSTER_TOKENS', async () => {
@@ -64,10 +73,16 @@ describe('roster passkey', () => {
   });
 
   it('shows how to use it for anything else', async () => {
-    for (const args of [[], ['alice', 'bob'], ['--reset'], ['alice', '--reset', '--x']]) {
+    for (const args of [
+      [],
+      ['alice', 'bob'],
+      ['--reset'],
+      ['alice', '--reset', '--off'],
+      ['alice', '--x'],
+    ]) {
       const result = await runPasskeyCli(args, ENV);
       expect(result.exitCode).toBe(2);
-      expect(result.stderr[0]).toBe('Usage: roster passkey <name> [--reset]');
+      expect(result.stderr[0]).toBe('Usage: roster passkey <name> [--reset | --off]');
     }
     expect((await runPasskeyCli(['--help'], ENV)).exitCode).toBe(0);
   });

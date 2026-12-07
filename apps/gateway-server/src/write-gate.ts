@@ -17,6 +17,7 @@
 
 import type { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { ErrorCode, McpError, type RequestId } from '@modelcontextprotocol/sdk/types.js';
+import { withoutInvisible } from './text.js';
 
 export interface WriteRequest {
   provider: string;
@@ -63,6 +64,8 @@ export interface ApprovalLinks {
   offer(
     ownerId: string,
     request: WriteRequest & { perform: () => Promise<ApprovalOutcome> },
+    /** It waits for a passkey: only a passkey decides it, whatever happens meanwhile. */
+    opts?: { passkeyOnly?: boolean },
   ): { url: string; expiresInMinutes: number };
 }
 
@@ -121,22 +124,6 @@ const KEPT_END_CHARS = 40;
 const MAX_TOOL_CHARS = 80;
 /** Of a cut tool name, how much of its end is kept: all of "(through roster_call)". */
 const KEPT_TOOL_END_CHARS = 30;
-
-/**
- * Remove the characters that change how text reads without being seen.
- *
- * Format characters (`\p{Cf}`: bidirectional overrides such as U+202E,
- * zero-width spaces and joiners) and the rest of Unicode's default-ignorable
- * set (Hangul fillers, variation selectors, the combining grapheme joiner). An
- * override can make `gro.elpmaxe@` display as `@example.org`, and a run of
- * Hangul fillers is a wide blank that does not collapse like spaces do, so it
- * can push the rest of a line out of view.
- *
- * Used for everything a person approves: the prompt and the approval page.
- */
-export function withoutInvisible(text: string): string {
-  return text.replace(/[\p{Cf}\p{Default_Ignorable_Code_Point}]+/gu, '');
-}
 
 /**
  * Put text on one line: line breaks and control characters become a space, and
@@ -364,10 +351,11 @@ export class ElicitWriteConfirmer implements WriteConfirmer {
    */
   private onThePage(req: WriteRequest, why: 'passkey' | 'no-prompt'): WriteDecision {
     if (this.links && req.perform) {
-      const { url, expiresInMinutes } = this.links.approvals.offer(this.links.ownerId, {
-        ...req,
-        perform: req.perform,
-      });
+      const { url, expiresInMinutes } = this.links.approvals.offer(
+        this.links.ownerId,
+        { ...req, perform: req.perform },
+        { passkeyOnly: why === 'passkey' },
+      );
       const lead =
         why === 'passkey'
           ? `This person approves changes with a passkey, on Roster's approval page.`

@@ -12,7 +12,7 @@
 import { randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { InMemoryPasskeyStore } from '@roster/db';
-import { PASSKEY_SCRIPT } from '../src/passkey-routes';
+import { PASSKEY_SCRIPT } from '../src/passkey-script';
 import { ApproverPasskeys, makeOperatorLink } from '../src/passkeys';
 import { formatTokenEntry, generateToken, parseTokenEntries } from '../src/token-auth';
 import { SoftPasskey } from './soft-authenticator';
@@ -140,7 +140,7 @@ async function setup() {
     entry: ALICE,
   });
   const ref = new URL(url).searchParams.get('e')!;
-  const link = (await passkeys.readLink('add', ref))!;
+  const link = (await passkeys.readLink(['add'], ref))!;
   return { passkeys, ref, link };
 }
 

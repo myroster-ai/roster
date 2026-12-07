@@ -85,7 +85,7 @@ describe('a person who approves with a passkey', () => {
       publicOrigin: ORIGIN,
       entry: ALICE,
     });
-    const link = (await passkeys.readLink('add', new URL(url).searchParams.get('e')!))!;
+    const link = (await passkeys.readLink(['add'], new URL(url).searchParams.get('e')!))!;
     const created = device.create(await passkeys.registrationOptions(link), { origin: ORIGIN });
     expect((await passkeys.register(link, JSON.stringify(created), 'MacBook')).ok).toBe(true);
 

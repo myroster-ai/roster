@@ -231,8 +231,8 @@ Approve? Tired of these? Tell your assistant: trust linear work
   HttpOnly, 30 days, void once the token is replaced), because the model may be
   able to open the link but holds neither. Someone else's token is refused and
   the change keeps waiting. Five attempts that do not prove who is deciding (a
-  wrong or missing token, or a passkey that does not confirm it) drop the
-  change, and nothing is changed. Without sign-in, such a client is refused every
+  wrong token, or a passkey answer that does not confirm it) drop the change,
+  and nothing is changed. Without sign-in, such a client is refused every
   write. For a person with a passkey the page asks for the passkey instead (see
   "Approving with a passkey" below).
 - The same step guards disconnecting an account, and `roster_call`, which can
@@ -309,7 +309,8 @@ argument, as the prompt does, and asks for the passkey (Face ID, Touch ID,
 Windows Hello, your phone or a security key). Your API token, a remembered
 browser and the prompt no longer approve anything, so an assistant that can
 read your token still cannot approve its own changes. Declining asks for the
-passkey too.
+passkey too. (Anyone holding the link can still make a change fail, which
+leaves it undone: five attempts that do not confirm it drop it.)
 
 - It needs sign-in on (`ROSTER_SIGN_IN_KEY` and `ROSTER_PUBLIC_URL`), because
   the approval page comes with it. If sign-in is turned off while someone has a
@@ -319,9 +320,11 @@ passkey too.
   works once, for 15 minutes. Open it yourself, never through an assistant.
   Only a link made with the server's sign-in key registers a passkey: an
   assistant holding your token could otherwise register one of its own first.
-- A lost passkey is removed with `roster passkey <name> --reset`, which prints
-  a link that removes the person's passkeys after a confirmation. It works
-  once, so it cannot be used again later to remove a new one.
+- A lost passkey is replaced with `roster passkey <name> --reset`: the link
+  registers a new passkey and removes the old ones in the same step, so the
+  token never approves changes in between. `--off` removes them all and turns
+  passkey approval off; changes that were already waiting for a passkey still
+  need one. Each link works once.
 - Trusted accounts still run their own write tools without asking. The page
   that registers a passkey lists them; trusting one afterwards, or setting one
   back to `ask`, asks for the passkey.

@@ -16,16 +16,9 @@
  */
 
 import express, { Router, type Request, type Response } from 'express';
-import {
-  escapeHtml,
-  failedJson,
-  failedPage,
-  guarded,
-  postedFromHere,
-  send,
-} from './connect-routes.js';
+import { escapeHtml, postedFromHere, routeGuards, send } from './connect-routes.js';
 import { cookieHeader, readCookie } from './cookies.js';
-import { PASSKEY_SCRIPT, PASSKEY_STATUS, refFrom } from './passkey-routes.js';
+import { PASSKEY_SCRIPT, PASSKEY_STATUS, refFrom } from './passkey-script.js';
 import type { ApproverPasskeys } from './passkeys.js';
 import type { TokenEntry } from './token-auth.js';
 import {
@@ -36,7 +29,7 @@ import {
   type PendingChangeView,
   type WriteApprovals,
 } from './write-approvals.js';
-import { withoutInvisible } from './write-gate.js';
+import { withoutInvisible } from './text.js';
 
 /** Longest argument value shown in full. Longer ones are cut, and say so. */
 const MAX_VALUE_CHARS = 4000;
@@ -192,13 +185,25 @@ export function createApprovalRouter(
   report?: (line: string) => void,
 ): Router {
   const router = Router();
-  const page = (handler: (req: Request, res: Response) => Promise<void>) =>
-    guarded(handler, failedPage, report);
-  const json = (handler: (req: Request, res: Response) => Promise<void>) =>
-    guarded(handler, failedJson, report);
-  /** Asked of the change, never of the browser: whose is it, and do they use a passkey? */
+  const { page, json } = routeGuards(report);
+  /**
+   * Asked of the change, never of the browser: was it sent here to wait for
+   * a passkey, or does its person approve with one now?
+   */
   const needsPasskey = async (view: PendingChangeView): Promise<boolean> =>
-    passkeys ? passkeys.required(view.ownerId) : false;
+    view.passkeyOnly || (passkeys ? passkeys.required(view.ownerId) : false);
+  /**
+   * The passkey this change needs cannot be asked for: none is registered any
+   * more, or this Roster cannot check passkeys. Nothing else decides it.
+   */
+  const noPasskey = (res: Response): void =>
+    send(
+      res,
+      409,
+      'Needs a passkey',
+      `<p>This change can only be approved with a passkey, and there is none to ask for now.
+       Nothing was changed. Ask your assistant again.</p>`,
+    );
 
   router.get(
     '/approve',
@@ -210,6 +215,10 @@ export function createApprovalRouter(
         return;
       }
       if (await needsPasskey(view)) {
+        if (!passkeys || !(await passkeys.required(view.ownerId))) {
+          noPasskey(res);
+          return;
+        }
         send(
           res,
           200,
@@ -276,11 +285,22 @@ export function createApprovalRouter(
       }
 
       /**
-       * A failed attempt: shown the form again with what went wrong, until
-       * too many have failed and the change is dropped (write-approvals.ts).
+       * Not decided: show the form again with what went wrong. An attempt
+       * that sent a token or a passkey answer counts, and too many drop the
+       * change (write-approvals.ts); sending neither does not count. A change
+       * that is gone meanwhile (a reload after it was decided) says so.
        */
-      const failed = (proof: Proof, problem: string): void => {
-        if (approvals.failedAttempt(ticket)) {
+      const failed = (proof: Proof, problem: string, counts: boolean): void => {
+        const outcome = counts
+          ? approvals.failedAttempt(ticket)
+          : approvals.peek(ticket)
+            ? 'counted'
+            : 'gone';
+        if (outcome === 'gone') {
+          linkExpired(res);
+          return;
+        }
+        if (outcome === 'dropped') {
           send(
             res,
             403,
@@ -300,13 +320,21 @@ export function createApprovalRouter(
         );
       };
 
-      if (passkeys && (await needsPasskey(view))) {
+      if (await needsPasskey(view)) {
+        if (!passkeys || !(await passkeys.required(view.ownerId))) {
+          noPasskey(res);
+          return;
+        }
         // The passkey or nothing. A token or a remembered browser in the same
         // form is not looked at: they are what an assistant could have.
         const credential = typeof body.credential === 'string' ? body.credential : '';
         const owner = approvals.ownerEntry(view.ownerId);
         if (!owner || !(await passkeys.verifyApproval(view.ownerId, ticket, credential))) {
-          failed({ passkey: true }, 'The passkey did not confirm this. Nothing was changed.');
+          failed(
+            { passkey: true },
+            'The passkey did not confirm this. Nothing was changed.',
+            credential !== '',
+          );
           return;
         }
         showResult(res, view, await approvals.decide(ticket, owner, decision));
@@ -319,7 +347,11 @@ export function createApprovalRouter(
       if (typed) {
         const checked = approvals.checkToken(typed);
         if (!('entry' in checked)) {
-          failed({ passkey: false, approver: undefined }, 'That is not a token for this Roster.');
+          failed(
+            { passkey: false, approver: undefined },
+            'That is not a token for this Roster.',
+            true,
+          );
           return;
         }
         approver = checked.entry;
@@ -327,7 +359,11 @@ export function createApprovalRouter(
         approver = await approvals.approverFromCookie(readCookie(req, APPROVER_COOKIE));
       }
       if (!approver) {
-        failed({ passkey: false, approver: undefined }, 'Enter your Roster token to decide.');
+        failed(
+          { passkey: false, approver: undefined },
+          'Enter your Roster token to decide.',
+          false,
+        );
         return;
       }
 

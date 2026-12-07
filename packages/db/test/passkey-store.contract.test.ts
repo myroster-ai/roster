@@ -146,6 +146,18 @@ for (const impl of impls) {
       ).rejects.toBeInstanceOf(PasskeyLinkUsedError);
     });
 
+    it('replaces the other passkeys in one step, and keeps them when the new one is refused', async () => {
+      const old = newPasskey({ label: 'old' });
+      await store.add(old);
+      const used = newPasskey({ label: 'refused', enrollmentId: old.enrollmentId });
+      await expect(store.add(used, { replace: true })).rejects.toBeInstanceOf(PasskeyLinkUsedError);
+      expect((await store.list(OWNER_A)).map((p) => p.label)).toEqual(['old']);
+      await store.add(newPasskey({ label: 'new' }), { replace: true });
+      expect((await store.list(OWNER_A)).map((p) => p.label)).toEqual(['new']);
+      await store.add(newPasskey({ ownerId: OWNER_B, label: 'bob' }), { replace: true });
+      expect((await store.list(OWNER_A)).map((p) => p.label)).toEqual(['new']);
+    });
+
     it('refuses the same passkey twice', async () => {
       const passkey = newPasskey();
       await store.add(passkey);

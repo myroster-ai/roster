@@ -159,6 +159,19 @@ export function failedJson(res: Response): void {
   res.status(500).json({ error: 'Roster could not finish this. Try again in a moment.' });
 }
 
+type AsyncRoute = (req: Request, res: Response) => Promise<void>;
+
+/** `guarded` for a router's page routes and its JSON routes, reporting to one place. */
+export function routeGuards(report?: (line: string) => void): {
+  page: (handler: AsyncRoute) => (req: Request, res: Response) => void;
+  json: (handler: AsyncRoute) => (req: Request, res: Response) => void;
+} {
+  return {
+    page: (handler) => guarded(handler, failedPage, report),
+    json: (handler) => guarded(handler, failedJson, report),
+  };
+}
+
 /** One answer for a missing, unknown, expired or used ticket. */
 function linkExpired(res: Response): void {
   // The distinctions are only useful to someone probing tickets.

@@ -1,6 +1,7 @@
 /**
- * `roster passkey <name>` — a link that registers a passkey for one person;
- * `roster passkey <name> --reset` — a link that removes their passkeys.
+ * `roster passkey <name>`          a link that registers a passkey for one person
+ * `roster passkey <name> --reset`  a link that replaces their passkeys (a lost one)
+ * `roster passkey <name> --off`    a link that removes them all, ending passkey approval
  *
  * A person with a passkey approves every change with it, on the approval page
  * (see passkeys.ts). Only whoever runs Roster can make these links: they are
@@ -27,10 +28,13 @@ export interface PasskeyCliResult {
 }
 
 const USAGE = [
-  'Usage: roster passkey <name> [--reset]',
+  'Usage: roster passkey <name> [--reset | --off]',
   '',
   '  <name>    the person, as named in ROSTER_TOKENS.',
-  '  --reset   a link that removes their passkeys instead, for a lost one.',
+  '  --reset   a link that replaces their passkeys with a new one, for a lost',
+  '            passkey. Passkey approval stays on throughout.',
+  '  --off     a link that removes their passkeys and turns passkey approval',
+  '            off, so their token and the prompt approve changes again.',
   '',
   'Prints a link that works for fifteen minutes. Give it to that person',
   'yourself, never through an assistant.',
@@ -50,9 +54,17 @@ export async function runPasskeyCli(
   if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) {
     return { exitCode: 0, stdout: USAGE, stderr: [] };
   }
-  const reset = args.includes('--reset');
-  const names = args.filter((arg) => arg !== '--reset');
-  if (names.length !== 1 || names[0]?.startsWith('-') || args.length > 2) {
+  const flags = args.filter((arg) => arg.startsWith('-'));
+  const names = args.filter((arg) => !arg.startsWith('-'));
+  const kind: LinkKind | undefined =
+    flags.length === 0
+      ? 'add'
+      : flags.length === 1 && flags[0] === '--reset'
+        ? 'replace'
+        : flags.length === 1 && flags[0] === '--off'
+          ? 'off'
+          : undefined;
+  if (!kind || names.length !== 1) {
     return { exitCode: 2, stdout: [], stderr: USAGE };
   }
   const name = names[0] as string;
@@ -63,7 +75,9 @@ export async function runPasskeyCli(
     entries = readTokenEntries(env);
     settings = readSignInSettings(env);
   } catch (err) {
-    return fail(err instanceof Error ? err.message : String(err));
+    // Written for a server that will not start; this command starts nothing.
+    const message = err instanceof Error ? err.message : String(err);
+    return fail(message.replace(/\s*Refusing to start\.$/, ''));
   }
   if (!entries) {
     return fail(
@@ -84,14 +98,17 @@ export async function runPasskeyCli(
     );
   }
 
-  const kind: LinkKind = reset ? 'reset' : 'add';
   const { url, expiresInMinutes } = await makeOperatorLink(kind, {
     signInKey: settings.key,
     publicOrigin: settings.issuer,
     entry,
     now,
   });
-  const what = reset ? `remove the passkeys of "${name}"` : `register a passkey for "${name}"`;
+  const what = {
+    add: `register a passkey for "${name}"`,
+    replace: `replace the passkeys of "${name}" with a new one`,
+    off: `turn passkey approval off for "${name}"`,
+  }[kind];
   return {
     exitCode: 0,
     stdout: [
@@ -100,7 +117,7 @@ export async function runPasskeyCli(
       url,
       '',
       'Give it to that person yourself. Never paste it into an assistant: whoever',
-      reset
+      kind === 'off'
         ? 'opens it can turn off their passkey approval.'
         : 'opens it first can register a passkey that approves their changes.',
     ],

@@ -45,11 +45,11 @@ function setup(over: { entries?: typeof ENTRIES } = {}) {
       entry,
       now: () => clock.now,
     });
-    return new URL(url).searchParams.get(kind === 'add' ? 'e' : 'r') as string;
+    return new URL(url).searchParams.get(kind === 'off' ? 'r' : 'e') as string;
   };
   /** Register a passkey for `entry` the whole way, as the add page does. */
   const register = async (entry = ALICE, device = new SoftPasskey(), label = 'MacBook') => {
-    const read = (await passkeys.readLink('add', await link('add', entry)))!;
+    const read = (await passkeys.readLink(['add'], await link('add', entry)))!;
     const options = await passkeys.registrationOptions(read);
     const answer = device.create(options, { origin: ORIGIN });
     const result = await passkeys.register(read, JSON.stringify(answer), label);
@@ -77,37 +77,39 @@ describe("the operator's links", () => {
   it('names the person, and is read only as the kind it was made as', async () => {
     const { passkeys, link } = setup();
     const add = await link('add');
-    expect((await passkeys.readLink('add', add))?.entry.name).toBe('alice');
-    expect(await passkeys.readLink('reset', add)).toBeUndefined();
-    const reset = await link('reset');
-    expect((await passkeys.readLink('reset', reset))?.entry.name).toBe('alice');
-    expect(await passkeys.readLink('add', reset)).toBeUndefined();
+    expect((await passkeys.readLink(['add'], add))?.entry.name).toBe('alice');
+    expect(await passkeys.readLink(['off'], add)).toBeUndefined();
+    const reset = await link('off');
+    expect((await passkeys.readLink(['off'], reset))?.entry.name).toBe('alice');
+    expect(await passkeys.readLink(['add'], reset)).toBeUndefined();
   });
 
   it('works for fifteen minutes', async () => {
     const { passkeys, link, clock } = setup();
     const add = await link('add');
     clock.now += LINK_TTL_MS - 1000;
-    expect(await passkeys.readLink('add', add)).toBeDefined();
+    expect(await passkeys.readLink(['add'], add)).toBeDefined();
     clock.now += 2000;
-    expect(await passkeys.readLink('add', add)).toBeUndefined();
+    expect(await passkeys.readLink(['add'], add)).toBeUndefined();
   });
 
   it('is refused when made with another key, edited, or for someone no longer listed', async () => {
     const { passkeys, link } = setup({ entries: [BOB] });
-    expect(await passkeys.readLink('add', await link('add', BOB, randomBytes(32)))).toBeUndefined();
+    expect(
+      await passkeys.readLink(['add'], await link('add', BOB, randomBytes(32))),
+    ).toBeUndefined();
     const genuine = await link('add', BOB);
     const [h, p, sig] = genuine.split('.');
     const edited = Buffer.from(p as string, 'base64url')
       .toString()
       .replace('"bob"', '"eve"');
     expect(
-      await passkeys.readLink('add', `${h}.${Buffer.from(edited).toString('base64url')}.${sig}`),
+      await passkeys.readLink(['add'], `${h}.${Buffer.from(edited).toString('base64url')}.${sig}`),
     ).toBeUndefined();
     // Alice is not in this Roster's ROSTER_TOKENS any more.
-    expect(await passkeys.readLink('add', await link('add', ALICE))).toBeUndefined();
-    expect(await passkeys.readLink('add', '')).toBeUndefined();
-    expect(await passkeys.readLink('add', 'x'.repeat(5000))).toBeUndefined();
+    expect(await passkeys.readLink(['add'], await link('add', ALICE))).toBeUndefined();
+    expect(await passkeys.readLink(['add'], '')).toBeUndefined();
+    expect(await passkeys.readLink(['add'], 'x'.repeat(5000))).toBeUndefined();
   });
 
   it('is refused when made for another Roster', async () => {
@@ -118,7 +120,7 @@ describe("the operator's links", () => {
       entry: ALICE,
     });
     expect(
-      await passkeys.readLink('add', new URL(url).searchParams.get('e') as string),
+      await passkeys.readLink(['add'], new URL(url).searchParams.get('e') as string),
     ).toBeUndefined();
   });
 });
@@ -136,7 +138,7 @@ describe('registering a passkey', () => {
 
   it('asks for a passkey bound to this Roster that checks the person', async () => {
     const { passkeys, link } = setup();
-    const read = (await passkeys.readLink('add', await link('add')))!;
+    const read = (await passkeys.readLink(['add'], await link('add')))!;
     const options = await passkeys.registrationOptions(read);
     expect(options.rp).toEqual({ name: 'Roster', id: 'roster.example.com' });
     expect(options.authenticatorSelection?.userVerification).toBe('required');
@@ -145,7 +147,7 @@ describe('registering a passkey', () => {
 
   it('registers one passkey per link', async () => {
     const { passkeys, link } = setup();
-    const read = (await passkeys.readLink('add', await link('add')))!;
+    const read = (await passkeys.readLink(['add'], await link('add')))!;
     const first = new SoftPasskey();
     await passkeys.register(
       read,
@@ -159,12 +161,12 @@ describe('registering a passkey', () => {
       'two',
     );
     expect(again).toMatchObject({ ok: false });
-    expect(again.ok === false && again.reason).toContain('ask whoever runs Roster to reset');
+    expect(again.ok === false && again.reason).toContain('ask whoever runs Roster to replace');
   });
 
   it('refuses an answer from another site, without a face or PIN check, or given twice', async () => {
     const { passkeys, link, store } = setup();
-    const read = (await passkeys.readLink('add', await link('add')))!;
+    const read = (await passkeys.readLink(['add'], await link('add')))!;
     const device = new SoftPasskey();
 
     const elsewhere = device.create(await passkeys.registrationOptions(read), {
@@ -187,7 +189,7 @@ describe('registering a passkey', () => {
 
   it('refuses something that is not a passkey answer at all', async () => {
     const { passkeys, link } = setup();
-    const read = (await passkeys.readLink('add', await link('add')))!;
+    const read = (await passkeys.readLink(['add'], await link('add')))!;
     for (const junk of ['', 'not json', '[]', '{"no":"id"}', 'x'.repeat(20_000)]) {
       await passkeys.registrationOptions(read);
       expect((await passkeys.register(read, junk, 'x')).ok).toBe(false);
@@ -213,6 +215,20 @@ describe('approving with a passkey', () => {
   it('offers nothing to someone with no passkey', async () => {
     const { passkeys } = setup();
     expect(await passkeys.approvalOptions(ALICE.ownerId, 'ticket-1')).toBeUndefined();
+  });
+
+  it('gives out the same challenge while it is live, so nobody can replace the one being answered', async () => {
+    const { register, passkeys } = setup();
+    const { device } = await register();
+    const first = (await passkeys.approvalOptions(ALICE.ownerId, 'ticket-1'))!;
+    const again = (await passkeys.approvalOptions(ALICE.ownerId, 'ticket-1'))!;
+    expect(again.challenge).toBe(first.challenge);
+    device.counter = 1;
+    const answer = JSON.stringify(device.get(first, { origin: ORIGIN }));
+    expect(await passkeys.verifyApproval(ALICE.ownerId, 'ticket-1', answer)).toBe(true);
+    // Spent: the next request gets a new one.
+    const next = (await passkeys.approvalOptions(ALICE.ownerId, 'ticket-1'))!;
+    expect(next.challenge).not.toBe(first.challenge);
   });
 
   it('refuses an answer given twice', async () => {
@@ -275,17 +291,42 @@ describe('approving with a passkey', () => {
   });
 });
 
-describe('resetting passkeys', () => {
+describe('replacing and turning off passkeys', () => {
+  it('replaces the passkeys with the new one in one step, so there is never none', async () => {
+    const { register, passkeys, link, store } = setup();
+    await register(ALICE, new SoftPasskey(), 'Lost phone');
+    const op = (await passkeys.readLink(['add', 'replace'], await link('replace')))!;
+    expect(op.kind).toBe('replace');
+    const device = new SoftPasskey();
+    const created = device.create(await passkeys.registrationOptions(op), { origin: ORIGIN });
+    expect(await passkeys.register(op, JSON.stringify(created), 'New phone')).toEqual({
+      ok: true,
+      label: 'New phone',
+    });
+    expect((await store.list(ALICE.ownerId)).map((p) => p.label)).toEqual(['New phone']);
+  });
+
+  it('keeps the old passkeys when the new one is not accepted', async () => {
+    const { register, passkeys, link, store } = setup();
+    await register(ALICE, new SoftPasskey(), 'Old');
+    const op = (await passkeys.readLink(['add', 'replace'], await link('replace')))!;
+    const elsewhere = new SoftPasskey().create(await passkeys.registrationOptions(op), {
+      origin: 'https://evil.example',
+    });
+    expect((await passkeys.register(op, JSON.stringify(elsewhere), 'New')).ok).toBe(false);
+    expect((await store.list(ALICE.ownerId)).map((p) => p.label)).toEqual(['Old']);
+  });
+
   it("removes the person's passkeys, once per link", async () => {
     const { register, passkeys, link } = setup();
     await register();
-    const reset = (await passkeys.readLink('reset', await link('reset')))!;
+    const reset = (await passkeys.readLink(['off'], await link('off')))!;
     expect((await passkeys.passkeysOf(reset)).map((p) => p.label)).toEqual(['MacBook']);
-    expect(await passkeys.reset(reset)).toEqual({ ok: true, removed: 1 });
+    expect(await passkeys.turnOff(reset)).toEqual({ ok: true, removed: 1 });
     expect(await passkeys.required(ALICE.ownerId)).toBe(false);
     // A new passkey is safe from the same link used again.
     await register(ALICE, new SoftPasskey(), 'Phone');
-    expect(await passkeys.reset(reset)).toEqual({
+    expect(await passkeys.turnOff(reset)).toEqual({
       ok: false,
       reason: 'This link has been used. Nothing was removed.',
     });

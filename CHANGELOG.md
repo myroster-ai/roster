@@ -19,9 +19,11 @@ always listed under "Changed" or "Removed" with what to do about them.
   per person, with sign-in on; nothing changes for anyone without a passkey.
   See "Approving with a passkey" in docs/how-it-works.md.
 - `roster passkey <name>` prints a one-time link that registers a passkey for
-  that person, and `--reset` one that removes their passkeys. Only the
-  operator can make these: they are signed with `ROSTER_SIGN_IN_KEY`, not
-  opened with the person's token. See "Passkeys" in docs/deployment.md.
+  that person. `--reset` prints one that replaces their passkeys with a new
+  one in a single step (for a lost passkey), and `--off` one that removes them
+  and turns passkey approval off. Only the operator can make these: they are
+  signed with `ROSTER_SIGN_IN_KEY`, not opened with the person's token. See
+  "Passkeys" in docs/deployment.md.
 
 ### Security
 
@@ -33,7 +35,7 @@ always listed under "Changed" or "Removed" with what to do about them.
 - The approval page no longer reads a post without a decision as an approval:
   anything but Approve or Decline is refused, and nothing is changed.
 - A change waiting on the approval page is dropped after five attempts to
-  decide it that fail: a wrong or missing token, or a passkey that does not
+  decide it that fail: a wrong token, or a passkey answer that does not
   confirm it.
 
 ### Upgrading

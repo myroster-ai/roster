@@ -33,7 +33,7 @@ export interface CliCommands {
   migrate: (log: (line: string) => void, fail: (line: string) => void) => Promise<number>;
   /** MCP over stdin/stdout. Like `serve`, it stays running. */
   stdio: () => Promise<void>;
-  /** A link that registers (or, with --reset, removes) a person's passkeys. */
+  /** A link that registers a person's passkey, or with --reset replaces them, or with --off removes them. */
   passkey: (args: readonly string[]) => Promise<PasskeyCliResult>;
 }
 
@@ -45,8 +45,8 @@ const USAGE = [
   '                  owner, before the first start and after every upgrade.',
   '  token <name>    Create an API token for one person.',
   '  passkey <name>  Print a link that registers a passkey for one person, so',
-  '                  they approve changes with it. --reset prints a link that',
-  '                  removes their passkeys instead.',
+  '                  they approve changes with it. --reset replaces their',
+  '                  passkeys (a lost one); --off removes them.',
   '  stdio           List every tool over stdin/stdout, for a directory',
   '                  inspecting Roster. No database and no secrets; every tool',
   '                  call is refused. Not a way to use Roster.',

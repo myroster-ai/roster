@@ -53,7 +53,7 @@ import type {
 import { auditLog, connectedAccounts, type ConnectedAccount } from './schema';
 import type { RosterDb } from './client';
 import { inOwnerScope, type Tx } from './owner-scope';
-import { asUniqueViolation, DirectoryUniqueViolationError } from './query-errors';
+import { asUniqueViolation, UniqueViolationError } from './query-errors';
 
 function toDomain(row: ConnectedAccount): StoredAccount {
   return {

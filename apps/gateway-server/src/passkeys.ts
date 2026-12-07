@@ -17,14 +17,18 @@
  * for where a change is sent, and approval-routes.ts for the page.
  *
  * WHO CAN REGISTER OR REMOVE ONE. Only someone holding a link the operator
- * made with `roster passkey <name>` (or `--reset`), which needs this Roster's
+ * made with `roster passkey <name>` (`--reset`, `--off`), which needs this Roster's
  * sign-in key. Not the API token: an assistant holding the token could
  * otherwise register a passkey of its own (software can act as an
  * authenticator) before the person did and approve everything from then on,
  * or remove the person's and go back to approving with the token. A link is
- * signed, lasts fifteen minutes and works once: an "add" link registers one
- * passkey (the store refuses its id a second time), and a "reset" link removes
- * the person's passkeys once (the store records it in the audit log). Making a
+ * signed, lasts fifteen minutes and works once: an "add" or "replace" link
+ * registers one passkey (the store refuses its id a second time), and an "off"
+ * link removes the person's passkeys once (the store records it in the audit
+ * log). A lost passkey is replaced, never just removed: removing would put the
+ * person back on token approval until they registered a new one, and an
+ * assistant holding the token could use that window (to trust every account,
+ * say). Making a
  * link needs no database, so the operator can make one anywhere the three
  * settings it reads are available (see docs/deployment.md).
  *
@@ -53,7 +57,7 @@ import {
   type StoredPasskey,
 } from '@roster/db';
 import type { TokenEntry } from './token-auth.js';
-import { withoutInvisible } from './write-gate.js';
+import { withoutInvisible } from './text.js';
 
 /** How long an operator's link works. */
 export const LINK_TTL_MS = 15 * 60 * 1000;
@@ -66,14 +70,26 @@ const MAX_RESPONSE_CHARS = 16 * 1024;
 
 const RP_NAME = 'Roster';
 
-/** What an operator's link does. */
-export type LinkKind = 'add' | 'reset';
+/**
+ * What an operator's link does: register a passkey ("add"), register one and
+ * remove the person's others in the same step ("replace", for a lost one), or
+ * remove them all and end passkey approval ("off").
+ */
+export type LinkKind = 'add' | 'replace' | 'off';
 
-/** The query parameter each kind of link carries its token in. */
-export const LINK_PARAM: Record<LinkKind, string> = { add: 'e', reset: 'r' };
+/** The page each kind of link opens, and the query parameter it carries its token in. */
+export const LINK_PAGE: Record<LinkKind, { path: string; param: string }> = {
+  add: { path: '/passkeys/add', param: 'e' },
+  replace: { path: '/passkeys/add', param: 'e' },
+  off: { path: '/passkeys/off', param: 'r' },
+};
 
-/** The `use` claim of each kind, so one kind is never read as the other. */
-const LINK_USE: Record<LinkKind, string> = { add: 'passkey-add', reset: 'passkey-reset' };
+/** The `use` claim of each kind, so one kind is never read as another. */
+const LINK_USE: Record<LinkKind, string> = {
+  add: 'passkey-add',
+  replace: 'passkey-replace',
+  off: 'passkey-off',
+};
 
 /** The key for operator links, derived from ROSTER_SIGN_IN_KEY for this use only. */
 function linkKey(signInKey: Uint8Array): Uint8Array {
@@ -83,8 +99,8 @@ function linkKey(signInKey: Uint8Array): Uint8Array {
 }
 
 /**
- * A link that registers a passkey for `entry` ("add"), or removes theirs
- * ("reset").
+ * A link that registers a passkey for `entry`, replaces theirs, or removes
+ * them (see LinkKind).
  *
  * Made by the operator's `roster passkey <name>` command with the sign-in key
  * the server has. Nothing is stored when it is made: the link is signed, and
@@ -105,19 +121,20 @@ export async function makeOperatorLink(
     .setExpirationTime(nowSeconds + LINK_TTL_MS / 1000)
     .sign(linkKey(opts.signInKey));
   return {
-    url: `${origin}/passkeys/${kind}?${LINK_PARAM[kind]}=${token}`,
+    url: `${origin}${LINK_PAGE[kind].path}?${LINK_PAGE[kind].param}=${token}`,
     expiresInMinutes: LINK_TTL_MS / 60_000,
   };
 }
 
-/** A genuine, current operator link: whose it is, and its id. */
+/** A genuine, current operator link: what it does, whose it is, and its id. */
 export interface OperatorLink {
+  kind: LinkKind;
   entry: TokenEntry;
   id: string;
 }
 
 export type RegisterResult = { ok: true; label: string } | { ok: false; reason: string };
-export type ResetResult = { ok: true; removed: number } | { ok: false; reason: string };
+export type OffResult = { ok: true; removed: number } | { ok: false; reason: string };
 
 export interface ApproverPasskeysOptions {
   store: PasskeyStore;
@@ -134,6 +151,8 @@ export interface ApproverPasskeysOptions {
 interface Challenge {
   value: string;
   expiresAt: number;
+  /** For an approval: the options it was given out with, to give out again. */
+  options?: PublicKeyCredentialRequestOptionsJSON;
 }
 
 export class ApproverPasskeys {
@@ -163,8 +182,11 @@ export class ApproverPasskeys {
     return this.store.hasAny(ownerId);
   }
 
-  /** The person an operator's link of this kind was made for, if it is genuine and current. */
-  async readLink(kind: LinkKind, token: string | undefined): Promise<OperatorLink | undefined> {
+  /** An operator's link of one of these kinds, if it is genuine and current. */
+  async readLink(
+    kinds: readonly LinkKind[],
+    token: string | undefined,
+  ): Promise<OperatorLink | undefined> {
     if (!token || token.length > 2048) return undefined;
     let payload;
     try {
@@ -177,11 +199,11 @@ export class ApproverPasskeys {
     } catch {
       return undefined;
     }
-    if (payload.use !== LINK_USE[kind]) return undefined;
-    if (typeof payload.jti !== 'string') return undefined;
+    const kind = kinds.find((k) => LINK_USE[k] === payload.use);
+    if (!kind || typeof payload.jti !== 'string') return undefined;
     // A person taken out of ROSTER_TOKENS since the link was made gets nothing.
     const entry = this.entries.find((candidate) => candidate.name === payload.sub);
-    return entry ? { entry, id: payload.jti } : undefined;
+    return entry ? { kind, entry, id: payload.jti } : undefined;
   }
 
   /** What the browser needs to create a passkey for this link. */
@@ -230,22 +252,25 @@ export class ApproverPasskeys {
     }
     const { credential } = verification.registrationInfo;
     try {
-      await this.store.add({
-        ownerId: link.entry.ownerId,
-        credentialId: credential.id,
-        publicKey: Buffer.from(credential.publicKey).toString('base64url'),
-        signCount: credential.counter,
-        transports: credential.transports ?? [],
-        label: name,
-        enrollmentId: link.id,
-      });
+      await this.store.add(
+        {
+          ownerId: link.entry.ownerId,
+          credentialId: credential.id,
+          publicKey: Buffer.from(credential.publicKey).toString('base64url'),
+          signCount: credential.counter,
+          transports: credential.transports ?? [],
+          label: name,
+          enrollmentId: link.id,
+        },
+        { replace: link.kind === 'replace' },
+      );
     } catch (err) {
       if (err instanceof PasskeyLinkUsedError) {
         return {
           ok: false,
           reason:
             'This link has been used. If it was not you who used it, ask whoever runs ' +
-            'Roster to reset your passkeys.',
+            'Roster to replace your passkeys.',
         };
       }
       if (err instanceof PasskeyAlreadyRegisteredError) {
@@ -253,7 +278,11 @@ export class ApproverPasskeys {
       }
       throw err;
     }
-    this.onEvent(`passkeys: ${link.entry.name} registered a passkey ("${name}")`);
+    this.onEvent(
+      link.kind === 'replace'
+        ? `passkeys: ${link.entry.name} replaced their passkeys with "${name}"`
+        : `passkeys: ${link.entry.name} registered a passkey ("${name}")`,
+    );
     return { ok: true, label: name };
   }
 
@@ -262,8 +291,12 @@ export class ApproverPasskeys {
     return this.store.list(link.entry.ownerId);
   }
 
-  /** Remove the person's passkeys, once per reset link. */
-  async reset(link: OperatorLink): Promise<ResetResult> {
+  /**
+   * Remove all of the person's passkeys, which ends passkey approval for
+   * them; once per link. A change already waiting for a passkey still needs
+   * one (write-approvals.ts), so turning it off does not unlock those.
+   */
+  async turnOff(link: OperatorLink): Promise<OffResult> {
     let removed: number;
     try {
       removed = await this.store.removeAll(link.entry.ownerId, new Date(this.now()), link.id);
@@ -273,7 +306,9 @@ export class ApproverPasskeys {
       }
       throw err;
     }
-    this.onEvent(`passkeys: ${link.entry.name}'s passkeys were reset (${removed} removed)`);
+    this.onEvent(
+      `passkeys: passkey approval turned off for ${link.entry.name} (${removed} removed)`,
+    );
     return { ok: true, removed };
   }
 
@@ -285,6 +320,12 @@ export class ApproverPasskeys {
     ownerId: string,
     ticket: string,
   ): Promise<PublicKeyCredentialRequestOptionsJSON | undefined> {
+    // While one is live for this change, it is the one given out: a page
+    // asking again (or anyone else holding the ticket) must not replace the
+    // challenge the person is answering.
+    const key = `approve:${ticket}`;
+    const live = this.challenges.get(key);
+    if (live?.options && live.expiresAt > this.now()) return live.options;
     const passkeys = await this.store.list(ownerId);
     if (passkeys.length === 0) return undefined;
     const options = await generateAuthenticationOptions({
@@ -293,7 +334,7 @@ export class ApproverPasskeys {
       userVerification: 'required',
       timeout: CHALLENGE_TTL_MS,
     });
-    this.keepChallenge(`approve:${ticket}`, options.challenge);
+    this.keepChallenge(key, options.challenge, options);
     return options;
   }
 
@@ -346,10 +387,14 @@ export class ApproverPasskeys {
     );
   }
 
-  private keepChallenge(key: string, value: string): void {
+  private keepChallenge(
+    key: string,
+    value: string,
+    options?: PublicKeyCredentialRequestOptionsJSON,
+  ): void {
     const now = this.now();
     for (const [k, c] of this.challenges) if (c.expiresAt <= now) this.challenges.delete(k);
-    this.challenges.set(key, { value, expiresAt: now + CHALLENGE_TTL_MS });
+    this.challenges.set(key, { value, expiresAt: now + CHALLENGE_TTL_MS, options });
   }
 
   /** Single use: a challenge is gone once it has been read. */
