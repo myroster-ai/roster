@@ -86,13 +86,21 @@ describe.each([
     // timeout first.
     const failed = await call(url, 'big', caller).catch((err: unknown) => err);
     expect(failed).toBeInstanceOf(UpstreamTooLargeError);
-    expect((failed as Error).message).toMatch(/larger than 20000 bytes.*Ask for less/);
+    expect((failed as Error).message).toMatch(
+      /larger than 20000 bytes.*ask for less.*If this was a change, check in fake/,
+    );
   });
 
   it('gives up on a call that takes longer than the timeout', async () => {
     const { url } = await serve(json);
     const caller = new HttpUpstreamCaller({ maxResponseBytes: LIMIT, timeoutMs: 300 });
-    await expect(call(url, 'slow', caller)).rejects.toThrow(/timed out/i);
+    // The SDK's own request timeout, worded as the deadline is, with the advice
+    // for a change that may have been made.
+    const failed = await call(url, 'slow', caller).catch((err: unknown) => err);
+    expect(failed).toBeInstanceOf(UpstreamTimeoutError);
+    expect((failed as Error).message).toMatch(
+      /fake did not answer within 0 seconds\. If this was a change, check in fake/,
+    );
   });
 });
 
@@ -115,6 +123,17 @@ describe('capResponseBytes', () => {
     expect(overflowed).toBe(0);
     await expect(read(await capped(101)('https://x.example'))).rejects.toThrow('too large');
     expect(overflowed).toBe(1);
+  });
+
+  it('shares one budget across every response of a call', async () => {
+    const capped = capResponseBytes(
+      async () => new Response(body(60)),
+      100,
+      () => new Error('too large'),
+    );
+    expect(await read(await capped('https://x.example'))).toBe(60);
+    // A second answer in the same call does not start from zero.
+    await expect(read(await capped('https://x.example'))).rejects.toThrow('too large');
   });
 
   it('counts a redirect’s body too, keeping the status and Location the client judges', async () => {
@@ -163,10 +182,54 @@ describe('an upstream that stalls between requests', () => {
     });
     await new Promise<void>((done) => server!.listen(0, '127.0.0.1', done));
     const url = `http://127.0.0.1:${(server!.address() as AddressInfo).port}/mcp`;
-    const caller = new HttpUpstreamCaller({ maxResponseBytes: LIMIT, timeoutMs: 300 });
+    // Long enough that initialize, answered at once, is never what times out
+    // on a busy machine; the stall after it ends at the 2-second deadline.
+    const caller = new HttpUpstreamCaller({ maxResponseBytes: LIMIT, timeoutMs: 1_000 });
     const failed = await call(url, 'small', caller).catch((err: unknown) => err);
     expect(failed).toBeInstanceOf(UpstreamTimeoutError);
-    expect((failed as Error).message).toMatch(/fake did not answer within 1 seconds/);
+    expect((failed as Error).message).toMatch(/fake did not answer within 2 seconds/);
+    server!.closeAllConnections();
+  });
+});
+
+describe('an upstream that keeps reopening its event stream', () => {
+  it('is not reconnected: one stream per call, however often it closes', async () => {
+    // Answers the handshake, never answers the call, and on every GET sends
+    // `retry: 0` with some data and closes, asking to be reopened at once.
+    let streams = 0;
+    server = createServer((req, res) => {
+      if (req.method === 'GET') {
+        streams += 1;
+        res.writeHead(200, { 'content-type': 'text/event-stream' });
+        res.end(`retry: 0\n: ${'x'.repeat(1_000)}\n\n`);
+        return;
+      }
+      let raw = '';
+      req.on('data', (c) => (raw += c));
+      req.on('end', () => {
+        const msg = JSON.parse(raw) as { id?: number; method: string };
+        if (msg.method === 'initialize') {
+          res.writeHead(200, { 'content-type': 'application/json' }).end(
+            JSON.stringify({
+              jsonrpc: '2.0',
+              id: msg.id,
+              result: {
+                protocolVersion: '2025-06-18',
+                capabilities: { tools: {} },
+                serverInfo: { name: 'reopening', version: '0.0.0' },
+              },
+            }),
+          );
+        } else if (msg.id === undefined) {
+          res.writeHead(202).end(); // a notification
+        } // tools/call: never answered
+      });
+    });
+    await new Promise<void>((done) => server!.listen(0, '127.0.0.1', done));
+    const url = `http://127.0.0.1:${(server!.address() as AddressInfo).port}/mcp`;
+    const caller = new HttpUpstreamCaller({ maxResponseBytes: LIMIT, timeoutMs: 1_000 });
+    await expect(call(url, 'small', caller)).rejects.toBeInstanceOf(UpstreamTimeoutError);
+    expect(streams).toBeLessThanOrEqual(1);
     server!.closeAllConnections();
   });
 });

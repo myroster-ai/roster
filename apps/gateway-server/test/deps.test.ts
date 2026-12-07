@@ -525,16 +525,20 @@ describe('tenant isolation at startup (ROSTER-9)', () => {
     );
   });
 
-  it('starts when it is enforced, and refuses when the database could not report it', () => {
+  it('starts when it is enforced, and refuses when the schema is not there', () => {
     expect(() => refuseUnenforcedRls({ role: 'roster_app', enforced: true }, {})).not.toThrow();
-    // No row from the catalog is an answer, not an unreachable database: it
-    // refuses, as the sweep check does. A probe that cannot run only warns.
+    // No row from the catalog means the table is missing: an answer, not an
+    // unreachable database, so it refuses. A probe that cannot run only warns.
     expect(() =>
       refuseUnenforcedRls(
-        { role: 'unknown', enforced: false, reason: 'could not read role privileges' },
+        {
+          role: 'unknown',
+          enforced: false,
+          reason: 'table connected_accounts was not found (run "roster migrate" first)',
+        },
         {},
       ),
-    ).toThrow(/could not read role privileges/);
+    ).toThrow(/was not found \(run "roster migrate" first\)\. Every person/);
   });
 
   it('starts anyway in dev mode, or when the operator opts in with exactly 1', () => {
@@ -548,21 +552,23 @@ describe('tenant isolation at startup (ROSTER-9)', () => {
       ).toThrow();
     }
   });
-
-  it('still boots when the posture probe cannot reach the database', async () => {
-    const kms = new FakeKms();
-    const { deps, notes, close } = await buildDeps(
-      { DATABASE_URL: UNUSED_DB, ROSTER_KMS_KEY: kms.cryptoKeyName },
-      { kmsConnector: fakeKmsConnector(kms) },
-    );
-    try {
-      expect(deps.accounts).toBeDefined();
-      expect(notes.join('\n')).toMatch(/Tenant isolation: could not determine RLS posture/);
-    } finally {
-      await close?.();
-    }
-  });
 });
+
+describe.skipIf(!process.env.ROSTER_TEST_DATABASE_URL)(
+  'tenant isolation at startup, against Postgres (ROSTER-9)',
+  () => {
+    it('refuses to start as a role that bypasses row-level security', async () => {
+      // CI's test database connects as its superuser: exactly the deployment
+      // the check is for. This is buildDeps itself, not the decision alone.
+      await expect(
+        buildDeps({
+          DATABASE_URL: process.env.ROSTER_TEST_DATABASE_URL,
+          ROSTER_MASTER_KEY: MASTER_KEY,
+        }),
+      ).rejects.toThrow(/row-level security is not enforced/);
+    });
+  },
+);
 
 describe('the refresh sweep check at startup', () => {
   /**
@@ -590,6 +596,8 @@ describe('the refresh sweep check at startup', () => {
       // Booted at all: the unreachable probe did not become a startup failure.
       expect(deps.accounts).toBeDefined();
       expect(notes.join('\n')).toMatch(/Refresh sweep: could not determine capability/);
+      // Neither does the posture probe that could not run (ROSTER-9).
+      expect(notes.join('\n')).toMatch(/Tenant isolation: could not determine RLS posture/);
       // And specifically NOT the refusal — an unanswerable probe is not a verdict.
       expect(notes.join('\n')).not.toMatch(/Token refresh cannot work/);
     } finally {

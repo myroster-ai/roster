@@ -13,6 +13,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { FetchLike } from '@modelcontextprotocol/sdk/shared/transport.js';
+import { ErrorCode, McpError } from '@modelcontextprotocol/sdk/types.js';
 import type { ForwardRequest, ForwardResult, UpstreamCaller } from '@roster/connector-sdk';
 import { VERSION } from './version.js';
 
@@ -29,9 +30,20 @@ const UPSTREAM_TIMEOUT_MS = 60_000;
  */
 const MAX_UPSTREAM_RESPONSE_BYTES = 10 * 1024 * 1024;
 
+/**
+ * Said after a call that ended without an answer. The call may have been a
+ * change that the provider made before the answer was lost, so asking again
+ * blindly could make it twice.
+ */
+const CHECK_BEFORE_RETRY = (provider: string) =>
+  `If this was a change, check in ${provider} whether it was made before asking for it again.`;
+
 export class UpstreamTimeoutError extends Error {
   constructor(provider: string, ms: number) {
-    super(`${provider} did not answer within ${Math.round(ms / 1000)} seconds. Try again later.`);
+    super(
+      `${provider} did not answer within ${Math.round(ms / 1000)} seconds. ` +
+        CHECK_BEFORE_RETRY(provider),
+    );
     this.name = 'UpstreamTimeoutError';
   }
 }
@@ -40,7 +52,9 @@ export class UpstreamTooLargeError extends Error {
   constructor(provider: string, maxBytes: number) {
     super(
       `${provider}'s answer was larger than ${formatBytes(maxBytes)}, so Roster stopped ` +
-        `reading it. Ask for less: a narrower search, fewer results, or one page at a time.`,
+        `reading it. To read something, ask for less: a narrower search, fewer results, or ` +
+        `one page at a time. ` +
+        CHECK_BEFORE_RETRY(provider),
     );
     this.name = 'UpstreamTooLargeError';
   }
@@ -50,29 +64,31 @@ function formatBytes(n: number): string {
   return n >= 1024 * 1024 ? `${n / (1024 * 1024)} MB` : `${n} bytes`;
 }
 
+/** Statuses a Response cannot be built with a body for (Fetch standard). */
+const NULL_BODY_STATUSES = new Set([101, 103, 204, 205, 304]);
+
 /**
- * A fetch whose response bodies stop at `maxBytes`. Past it the body errors,
- * which cancels the rest of the download, and `onOverflow` is told at once:
- * a streamed (SSE) answer's read error does not always reach the caller, which
- * would otherwise wait out the whole timeout.
+ * A fetch whose response bodies stop once they add up to `maxBytes`. The
+ * budget is shared by every response this fetch returns, so build one per call:
+ * a provider that closes and reopens a stream cannot get a fresh budget each
+ * time. Past it the body errors, which cancels the rest of the download, and
+ * `onOverflow` is told at once: a streamed (SSE) answer's read error does not
+ * always reach the caller, which would otherwise wait out the whole timeout.
  *
  * Every status is counted, redirects included: the MCP client reads the body
  * of a redirect it does not follow. The status and headers are kept, so it can
  * still judge the redirect, and the statuses that never have a body are
  * passed through as they are.
  */
-/** Statuses a Response cannot be built with a body for (Fetch standard). */
-const NULL_BODY_STATUSES = new Set([101, 103, 204, 205, 304]);
-
 export function capResponseBytes(
   base: FetchLike,
   maxBytes: number,
   onOverflow: () => Error,
 ): FetchLike {
+  let seen = 0;
   return async (url, init) => {
     const res = await base(url, init);
     if (!res.body || NULL_BODY_STATUSES.has(res.status)) return res;
-    let seen = 0;
     const counted = res.body.pipeThrough(
       new TransformStream<Uint8Array, Uint8Array>({
         transform(chunk, controller) {
@@ -136,6 +152,15 @@ export class HttpUpstreamCaller implements UpstreamCaller {
     const transport = new StreamableHTTPClientTransport(new URL(req.upstream.url), {
       requestInit: { headers: { Authorization: `Bearer ${req.accessToken}` } },
       fetch: fetchCapped,
+      // A call is one request and one answer, so a dropped stream is never
+      // resumed. The SDK would otherwise reopen one a provider closes, at the
+      // pace the provider asks, for as long as the call waits.
+      reconnectionOptions: {
+        maxRetries: 0,
+        initialReconnectionDelay: 1_000,
+        maxReconnectionDelay: 1_000,
+        reconnectionDelayGrowFactor: 1,
+      },
     });
     const client = new Client({ name: 'roster', version: VERSION });
     const options = { timeout: this.timeoutMs };
@@ -149,6 +174,13 @@ export class HttpUpstreamCaller implements UpstreamCaller {
         stopped,
       ])) as { content?: unknown; isError?: boolean };
       return { content: res.content ?? res, isError: res.isError === true };
+    } catch (err) {
+      // The SDK's own per-request timeout, the common case, reads the same as
+      // the deadline: one message, with the same advice about changes.
+      if (err instanceof McpError && err.code === ErrorCode.RequestTimeout) {
+        throw new UpstreamTimeoutError(req.connectorId, this.timeoutMs);
+      }
+      throw err;
     } finally {
       clearTimeout(deadline);
       // Aborts whatever is still in flight, a stalled request included.

@@ -42,10 +42,11 @@ always listed under "Changed" or "Removed" with what to do about them.
   the check, so a provider's
   compromised metadata could point a token request at them. Addresses are now
   parsed and compared with address ranges, not matched as text.
-- An answer from an app's MCP server is limited to 10 MB. Before, one endless
-  answer could take the memory of the single gateway process that serves
-  everybody. Past the limit Roster stops reading and tells the assistant to ask
-  for less. A file larger than about 7 MB, which the app sends as text, no
+- Everything an app's MCP server sends during one call is limited to 10 MB,
+  and a stream it closes is not reopened. Before, one endless answer could take
+  the memory of the single gateway process that serves everybody. Past the
+  limit Roster stops reading and tells the assistant to ask for less, or, if it
+  was a change, to check whether it was made before asking again. A file larger than about 7 MB, which the app sends as text, no
   longer comes through. Each request already had the MCP library's 60-second
   timeout; now the whole call also ends after two minutes, including the step
   of the handshake that had no timeout. Gmail, which Roster calls through

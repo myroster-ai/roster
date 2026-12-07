@@ -50,6 +50,9 @@ function log(msg: string): void {
  * For lines a stranger can cause at will: a refused token is one per request,
  * and without this anyone could fill the log (and the disk under it) by
  * sending bad tokens. The first one is still printed at once.
+ *
+ * Every distinct line is remembered, so callers pass lines from a fixed set
+ * (a refused token has two reasons), never text a stranger chose.
  */
 export function throttleLines(
   write: (line: string) => void,
@@ -59,11 +62,6 @@ export function throttleLines(
   const recent = new Map<string, { until: number; held: number }>();
   return (line) => {
     const t = now();
-    // Forget lines whose window has passed, so the map holds only those seen
-    // in the last window, whatever text a caller puts in them.
-    if (recent.size > 100) {
-      for (const [key, value] of recent) if (value.until <= t) recent.delete(key);
-    }
     const entry = recent.get(line);
     if (entry && t < entry.until) {
       entry.held += 1;

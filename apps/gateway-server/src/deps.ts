@@ -132,12 +132,14 @@ export function isDevMode(env: Env): boolean {
 export function refuseUnenforcedRls(posture: RlsPosture, env: Env): void {
   if (posture.enforced) return;
   if (isDevMode(env) || env.ROSTER_ALLOW_UNENFORCED_RLS === '1') return;
+  const as = posture.role === 'unknown' ? '' : ` (connected as "${posture.role}")`;
   throw new Error(
-    `Postgres row-level security is not enforced: ${posture.reason} (connected as ` +
-      `"${posture.role}"). Every person's rows would be readable by every query, with ` +
-      `isolation left to Roster's own filters. Point DATABASE_URL at the roster_app role ` +
-      `and ROSTER_REFRESHER_DATABASE_URL at roster_refresher (docs/configuration.md, ` +
-      `"Database roles"), or set ROSTER_ALLOW_UNENFORCED_RLS=1 to start anyway.`,
+    `Postgres row-level security is not enforced: ${posture.reason}${as}. Every person's ` +
+      `rows would be readable by every query, with isolation left to Roster's own filters. ` +
+      `Run "roster migrate" if the schema has not been applied, and point DATABASE_URL at ` +
+      `the roster_app role and ROSTER_REFRESHER_DATABASE_URL at roster_refresher ` +
+      `(docs/configuration.md, "Database roles"). Or set ROSTER_ALLOW_UNENFORCED_RLS=1 to ` +
+      `start anyway.`,
   );
 }
 
@@ -397,6 +399,17 @@ async function openStore(
         ? 'Refresh store: separate connection (ROSTER_REFRESHER_DATABASE_URL).'
         : 'Refresh store: sharing DATABASE_URL (no ROSTER_REFRESHER_DATABASE_URL set).',
     );
+    const closePools = async (): Promise<void> => {
+      await handle.close();
+      // Only when it is a second pool; closing the shared handle twice would
+      // turn a clean shutdown into an error on the way out.
+      if (refreshHandle !== handle) await refreshHandle.close();
+    };
+    /** Refuse the boot without leaving the pools open behind it. */
+    const refuse = async (err: unknown): Promise<never> => {
+      await closePools().catch(() => undefined);
+      throw err;
+    };
     // Asked of the database, never inferred from config: policies that exist but
     // are not evaluated look identical to ones that are, and that is exactly how
     // RLS sat inert here for weeks.
@@ -415,7 +428,11 @@ async function openStore(
     }
     if (posture) {
       notes.push(describeRlsPosture(posture));
-      refuseUnenforcedRls(posture, env);
+      try {
+        refuseUnenforcedRls(posture, env);
+      } catch (err) {
+        await refuse(err);
+      }
     }
     /**
      * REFUSES THE BOOT when the refresh connection cannot sweep, as the posture
@@ -443,12 +460,14 @@ async function openStore(
       notes.push(`Refresh sweep: could not determine capability (${reason}).`);
     }
     if (sweep && !sweep.canSweep) {
-      throw new Error(
-        `Token refresh cannot work with this configuration: ${sweep.reason}. ` +
-          `The refresh path reads across tenants and sets no owner, so under this role ` +
-          `it matches no rows and every access token silently goes stale. ` +
-          `Set ROSTER_REFRESHER_DATABASE_URL to a connection using the roster_refresher ` +
-          `role (see docs/configuration.md, "Database roles").`,
+      await refuse(
+        new Error(
+          `Token refresh cannot work with this configuration: ${sweep.reason}. ` +
+            `The refresh path reads across tenants and sets no owner, so under this role ` +
+            `it matches no rows and every access token silently goes stale. ` +
+            `Set ROSTER_REFRESHER_DATABASE_URL to a connection using the roster_refresher ` +
+            `role (see docs/configuration.md, "Database roles").`,
+        ),
       );
     }
     if (sweep) notes.push(`Refresh sweep: permitted for role "${sweep.role}".`);
@@ -458,12 +477,7 @@ async function openStore(
       clients: new PostgresOAuthClientStore(handle.db),
       passkeys: new PostgresPasskeyStore(handle.db),
       refreshStore: new PostgresAccountStore(refreshHandle.db),
-      close: async () => {
-        await handle.close();
-        // Only when it is a second pool; closing the shared handle twice would
-        // turn a clean shutdown into an error on the way out.
-        if (refreshHandle !== handle) await refreshHandle.close();
-      },
+      close: closePools,
     };
   }
   if (isDevMode(env)) {

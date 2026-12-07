@@ -295,7 +295,10 @@ Refresh sweep: permitted for role "roster_refresher".
 **If Roster refuses to start with `Postgres row-level security is not
 enforced`,** the gateway is connected as a role that bypasses row-level
 security, typically the database owner or a superuser. Point `DATABASE_URL` at
-`roster_app`. If you cannot yet, `ROSTER_ALLOW_UNENFORCED_RLS=1` lets it start
+`roster_app` (and `ROSTER_REFRESHER_DATABASE_URL` at `roster_refresher`). If the
+reason given is a missing policy or row-level security switched off, the schema
+has not been applied: run `roster migrate`. If you cannot use `roster_app` yet,
+`ROSTER_ALLOW_UNENFORCED_RLS=1` lets it start
 anyway: Roster still scopes every query to the caller, but the database no
 longer backs that up, and the log says so with
 `WARNING: Postgres RLS is NOT enforced`. Dev mode starts either way.
