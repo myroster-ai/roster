@@ -133,9 +133,10 @@ describe('the add page', () => {
     const e = await link('add');
     const res = await addPasskey(e, new SoftPasskey(), 'Work laptop');
     expect(res.status).toBe(200);
-    expect(await res.text()).toContain(
-      'The passkey <strong>Work laptop</strong> now approves changes',
-    );
+    const added = await res.text();
+    expect(added).toContain('The passkey <strong>Work laptop</strong> now approves changes');
+    // Said straight away: trusting an account is how to avoid approving each change.
+    expect(added).toContain('Tell your assistant to trust it');
     expect(await store.hasAny(ALICE.ownerId)).toBe(true);
     const again = await addPasskey(e);
     expect(again.status).toBe(400);
