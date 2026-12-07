@@ -14,6 +14,7 @@ import {
   buildDeps,
   devProviderAccountId,
   openPool,
+  refuseUnenforcedRls,
   parseSeedSpecs,
   SHELL_ONLY_VARS,
   type BuildResult,
@@ -512,6 +513,54 @@ describe('vault key selection', () => {
     // The `32` matters as much as the count: what reaches KMS is a 32-byte DEK,
     // never the 39-character token. Envelope encryption in one assertion.
     expect(kms.calls).toEqual(['encrypt:32', 'decrypt:64', 'encrypt:32', 'decrypt:64']);
+  });
+});
+
+describe('tenant isolation at startup (ROSTER-9)', () => {
+  const unenforced = { role: 'postgres', enforced: false, reason: 'the role is a superuser' };
+
+  it('refuses to start when the database does not enforce row-level security', () => {
+    expect(() => refuseUnenforcedRls(unenforced, {})).toThrow(
+      /not enforced: the role is a superuser.*"postgres".*ROSTER_ALLOW_UNENFORCED_RLS=1/s,
+    );
+  });
+
+  it('starts when it is enforced, or when the database could not say', () => {
+    expect(() => refuseUnenforcedRls({ role: 'roster_app', enforced: true }, {})).not.toThrow();
+    // A posture the catalog could not report is not a verdict: it only warns,
+    // as a probe that cannot run does.
+    expect(() =>
+      refuseUnenforcedRls(
+        { role: 'unknown', enforced: false, reason: 'could not read role privileges' },
+        {},
+      ),
+    ).not.toThrow();
+  });
+
+  it('starts anyway in dev mode, or when the operator opts in with exactly 1', () => {
+    expect(() => refuseUnenforcedRls(unenforced, { ROSTER_ALLOW_DEV_OWNER: '1' })).not.toThrow();
+    expect(() =>
+      refuseUnenforcedRls(unenforced, { ROSTER_ALLOW_UNENFORCED_RLS: '1' }),
+    ).not.toThrow();
+    for (const value of ['true', 'yes', '0', '']) {
+      expect(() =>
+        refuseUnenforcedRls(unenforced, { ROSTER_ALLOW_UNENFORCED_RLS: value }),
+      ).toThrow();
+    }
+  });
+
+  it('still boots when the posture probe cannot reach the database', async () => {
+    const kms = new FakeKms();
+    const { deps, notes, close } = await buildDeps(
+      { DATABASE_URL: UNUSED_DB, ROSTER_KMS_KEY: kms.cryptoKeyName },
+      { kmsConnector: fakeKmsConnector(kms) },
+    );
+    try {
+      expect(deps.accounts).toBeDefined();
+      expect(notes.join('\n')).toMatch(/Tenant isolation: could not determine RLS posture/);
+    } finally {
+      await close?.();
+    }
   });
 });
 

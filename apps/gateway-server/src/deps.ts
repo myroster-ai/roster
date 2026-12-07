@@ -34,7 +34,7 @@ import {
   type ProviderClient,
 } from '@roster/core-domain';
 import { PendingAuthorizationStore } from '@roster/oauth';
-import type { OAuthClientStore, PasskeyStore } from '@roster/db';
+import type { OAuthClientStore, PasskeyStore, RlsPosture } from '@roster/db';
 import { publicBaseUrl } from './brand.js';
 import { ConnectFlow } from './connect-flow.js';
 import { ConnectorRouter } from './connector-router.js';
@@ -111,6 +111,33 @@ export function readPort(env: Env): number {
 
 export function isDevMode(env: Env): boolean {
   return env.ROSTER_ALLOW_DEV_OWNER === '1';
+}
+
+/**
+ * Refuse to start when the database does not enforce tenant isolation
+ * (ROSTER-9).
+ *
+ * Connected as a superuser, a BYPASSRLS role or the tables' owner, Postgres
+ * returns every person's rows and isolation rests on Roster's own WHERE
+ * clauses alone. That used to be a warning in the log, easy to miss on a
+ * deployment that does not use the bundled compose file. It now stops the
+ * boot, except in dev mode and when the operator sets
+ * ROSTER_ALLOW_UNENFORCED_RLS=1 on purpose.
+ *
+ * Only a verdict refuses. A posture the database could not report (`unknown`)
+ * only warns, as the probe failing does: an unreachable database must not
+ * become a new reason the server will not start.
+ */
+export function refuseUnenforcedRls(posture: RlsPosture, env: Env): void {
+  if (posture.enforced || posture.role === 'unknown') return;
+  if (isDevMode(env) || env.ROSTER_ALLOW_UNENFORCED_RLS === '1') return;
+  throw new Error(
+    `Postgres row-level security is not enforced: ${posture.reason} (connected as ` +
+      `"${posture.role}"). Every person's rows would be readable by every query, with ` +
+      `isolation left to Roster's own filters. Point DATABASE_URL at the roster_app role ` +
+      `(docs/configuration.md, "Database roles"), or set ROSTER_ALLOW_UNENFORCED_RLS=1 to ` +
+      `start anyway.`,
+  );
 }
 
 /**
@@ -373,26 +400,30 @@ async function openStore(
     // are not evaluated look identical to ones that are, and that is exactly how
     // RLS sat inert here for weeks.
     //
-    // Non-fatal on purpose. This is a diagnostic, and a diagnostic that can
-    // refuse the boot is a new single point of failure bolted onto the server in
-    // the name of observability. A database that cannot answer it will fail the
-    // first real query anyway, with a better message than this one could give.
+    // A probe that cannot run only warns: a database that cannot answer will
+    // fail the first real query anyway, with a better message than this one
+    // could give. A verdict of "not enforced" refuses the boot
+    // (refuseUnenforcedRls). As with the sweep check below, the try covers only
+    // the probe, so the refusal cannot be caught and turned into a note.
+    let posture: RlsPosture | undefined;
     try {
-      notes.push(describeRlsPosture(await checkRlsPosture(handle.db)));
+      posture = await checkRlsPosture(handle.db);
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
       notes.push(`Tenant isolation: could not determine RLS posture (${reason}).`);
     }
+    if (posture) {
+      notes.push(describeRlsPosture(posture));
+      refuseUnenforcedRls(posture, env);
+    }
     /**
-     * REFUSES THE BOOT when the refresh connection cannot sweep — unlike the
-     * posture check above, which only warns.
+     * REFUSES THE BOOT when the refresh connection cannot sweep, as the posture
+     * check above does when isolation is not enforced.
      *
-     * The difference is not inconsistency. That check's reasoning is that "a
-     * database which cannot answer will fail the first real query anyway, with a
-     * better message than this one could give". Here the database does NOT fail
-     * the first real query: it returns zero rows, the refresher reads that as a
-     * lease held elsewhere, and tokens quietly go stale. There is no later error
-     * to defer to, so deferring means never finding out.
+     * Here the database does NOT fail the first real query: it returns zero
+     * rows, the refresher reads that as a lease held elsewhere, and tokens
+     * quietly go stale. There is no later error to defer to, so deferring means
+     * never finding out.
      *
      * A probe that cannot run still only warns, which keeps the original concern
      * intact: this must not become a new way for the server to refuse to start.
