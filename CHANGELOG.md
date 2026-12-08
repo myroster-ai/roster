@@ -9,7 +9,7 @@ always listed under "Changed" or "Removed" with what to do about them.
 
 ## [Unreleased]
 
-## [0.9.0] - 2026-12-08
+## [0.9.0] - 2026-12-09
 
 ### Added
 
