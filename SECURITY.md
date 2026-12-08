@@ -152,10 +152,11 @@ you should know them before you deploy:
   of a sign-in from the Claude apps or ChatGPT, and rate limits are held in memory. Running
   more than one replica is not supported yet.
 - **Provider discovery checks addresses literally.** When Roster discovers a
-  provider's OAuth endpoints it refuses loopback, private and cloud-metadata
-  addresses, but it does not yet pin DNS resolution, so a hostname that resolves
-  to a private address is not caught. Roster only does this for the providers
-  built into it.
+  provider's OAuth endpoints it refuses loopback, private, shared,
+  link-local (including cloud metadata) and reserved addresses, however they
+  are written, IPv4 inside IPv6 included. It does not yet pin DNS resolution,
+  so a hostname that resolves to a private address is not caught. Roster only
+  does this for the providers built into it.
 - **Write confirmation depends on the MCP client.** Roster asks the person, not
   the model, to approve each write, using MCP elicitation, unless the person
   has set that account to `trusted`, which they approve once. A client that cannot

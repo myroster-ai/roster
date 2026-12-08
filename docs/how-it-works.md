@@ -177,9 +177,11 @@ creates the schema is used only by the `migrate` step, and the gateway is never
 given its password.
 
 At startup the gateway checks that row-level security is really in force for the
-role it connected as, and says so in the log. This matters because Postgres
-silently skips those rules for superusers and table owners; an install connected
-as the wrong role would look protected and not be.
+role it connected as, and refuses to start when it is not. This matters because
+Postgres silently skips those rules for superusers and table owners; an install
+connected as the wrong role would look protected and not be. Dev mode, and an
+operator who sets `ROSTER_ALLOW_UNENFORCED_RLS=1`, start anyway with a warning
+in the log (see [Database roles](configuration.md#database-roles)).
 
 ## Approving writes
 

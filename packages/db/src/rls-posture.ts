@@ -91,7 +91,13 @@ export async function checkRlsPosture(db: RosterDb): Promise<RlsPosture> {
  * the suite is pointed at. */
 export function decidePosture(row: RlsCatalogRow | undefined): RlsPosture {
   if (!row) {
-    return { role: 'unknown', enforced: false, reason: 'could not read role privileges' };
+    // The query joins on the table, so no row means it is not there: the schema
+    // has not been applied to this database.
+    return {
+      role: 'unknown',
+      enforced: false,
+      reason: `table ${TENANT_TABLE} was not found (run "roster migrate" first)`,
+    };
   }
 
   // Asked before the policy, because a policy on a table with RLS switched off
