@@ -490,7 +490,7 @@ export async function buildDeps(
     });
   };
 
-  // Linear, Cloudflare, Craft, Notion and ClickUp need no setup: their servers register
+  // Linear, Cloudflare, Craft, Notion, ClickUp and Stacklist need no setup: their servers register
   // Roster as a client themselves (RFC 7591), so they are always on. A connector
   // that declares `clientRegistration: 'static'` (Gmail) needs a hand-made OAuth
   // client, and `readStaticClients` refuses to boot without one — so registering

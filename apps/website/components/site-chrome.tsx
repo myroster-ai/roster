@@ -117,8 +117,8 @@ export function SiteFooter() {
               served from here, no form, no cookie. Keep it true or delete it. */}
           <p>This site sets no cookies and loads nothing from third parties.</p>
           <p>
-            Linear, Cloudflare, Craft, Notion, ClickUp and Gmail are trademarks of their owners.
-            Roster is an independent project and is not affiliated with or endorsed by them.
+            Linear, Cloudflare, Craft, Notion, ClickUp, Stacklist and Gmail are trademarks of their
+            owners. Roster is an independent project and is not affiliated with or endorsed by them.
           </p>
         </div>
       </div>

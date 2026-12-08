@@ -66,6 +66,23 @@ const DESTRUCTIVE = [
   'notion_update_view',
   'roster_call',
   'roster_disconnect_account',
+  'stacklist_add_stack_to_workspace',
+  'stacklist_create_article',
+  'stacklist_delete_stack',
+  'stacklist_enrich_card_images',
+  'stacklist_generate_persona',
+  'stacklist_import_persona',
+  'stacklist_manage_featured_stacks',
+  'stacklist_manage_profile_element',
+  'stacklist_publish_surface',
+  'stacklist_remove_cards',
+  'stacklist_set_related_cards',
+  'stacklist_update_article_body',
+  'stacklist_update_card',
+  'stacklist_update_persona',
+  'stacklist_update_profile',
+  'stacklist_update_stack',
+  'stacklist_update_surface_blocks',
 ];
 
 const MANAGEMENT_READS = ['roster_list_accounts', 'roster_list_providers'];

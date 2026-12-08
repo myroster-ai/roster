@@ -38,6 +38,10 @@ export default defineConfig({
         import.meta.dirname,
         'packages/connectors/notion/src/index.ts',
       ),
+      '@roster/connector-stacklist': resolve(
+        import.meta.dirname,
+        'packages/connectors/stacklist/src/index.ts',
+      ),
     },
   },
   test: {

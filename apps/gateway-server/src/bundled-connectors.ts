@@ -18,6 +18,7 @@ import { gmailConnector } from '@roster/connector-gmail';
 import { linearConnector } from '@roster/connector-linear';
 import { notionConnector } from '@roster/connector-notion';
 import type { ConnectorDefinition } from '@roster/connector-sdk';
+import { stacklistConnector } from '@roster/connector-stacklist';
 
 export const BUNDLED_CONNECTORS: readonly ConnectorDefinition[] = [
   linearConnector,
@@ -25,5 +26,6 @@ export const BUNDLED_CONNECTORS: readonly ConnectorDefinition[] = [
   craftConnector,
   notionConnector,
   clickupConnector,
+  stacklistConnector,
   gmailConnector,
 ];

@@ -9,6 +9,18 @@ always listed under "Changed" or "Removed" with what to do about them.
 
 ## [Unreleased]
 
+### Added
+
+- A Stacklist connector, with nothing to set up: Stacklist's MCP server lets
+  Roster register itself. One connection is one Stacklist login, with its
+  workspaces. It offers 57 of Stacklist's 59 tools, under their own names and
+  with their own argument lists: stacks, cards, articles, profiles,
+  workspaces, pages, personas and the findability tools. Stacklist's two
+  retired collection tools are left out. Reads are held to Stacklist's own
+  read-only labels, like the other connectors. Stacklist cannot revoke a
+  token, so disconnecting deletes Roster's copy and the last access token
+  expires within the hour. See docs/connectors.md.
+
 ### Security
 
 - Every connector tool now states whether it changes anything. Before, a tool

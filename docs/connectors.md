@@ -12,6 +12,7 @@ provider's answer, passed through and never stored.
 | [Craft](#craft)           | None                                   | Any number, one per space      |
 | [Notion](#notion)         | None                                   | Any number, one per workspace  |
 | [ClickUp](#clickup)       | None                                   | Any number, one per login      |
+| [Stacklist](#stacklist)   | None                                   | Any number, one per login      |
 | [Gmail](#gmail)           | Create an OAuth client in Google Cloud | Any number (see the limits)    |
 
 Tools marked **asks first** change something, so Roster shows you a prompt
@@ -249,6 +250,55 @@ Good to know:
 - ClickUp offers no way for an app to revoke its own access. Disconnecting
   deletes Roster's copy of the token; to end the access at ClickUp too, remove
   the app in ClickUp's settings.
+
+## Stacklist
+
+Nothing to configure. Stacklist's MCP server lets an app register itself, as
+Linear's does.
+
+**Connect:** ask the assistant to connect a Stacklist account and give it a
+name. Open the link, sign in to Stacklist and approve. One connection is one
+Stacklist login, with every workspace that login belongs to; the assistant
+names a workspace by its id. To keep two logins apart, connect each under its
+own name.
+
+All 57 tools are Stacklist's own, under Stacklist's names and with its own
+argument lists. Each tool's description says what it does; the assistant sees
+them all.
+
+| Area                    | Reads                                                                                                                                                                                                                                                                                            | Changes (ask first)                                                                                                                                                                                                                                                                                                 |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Stacks and cards        | `stacklist_list_stacks`, `stacklist_get_stack_contents`, `stacklist_search_stacks`, `stacklist_search_cards`, `stacklist_search_semantic_similar`, `stacklist_get_trending_stacks`, `stacklist_get_recent_activity`, `stacklist_get_card_content`, `stacklist_validate_urls`, `stacklist_enrich` | `stacklist_create_stack`, `stacklist_update_stack`, `stacklist_delete_stack`, `stacklist_add_cards`, `stacklist_save_to_stacklist`, `stacklist_save_markdown_batch`, `stacklist_upload_file_card`, `stacklist_update_card`, `stacklist_set_related_cards`, `stacklist_remove_cards`, `stacklist_enrich_card_images` |
+| Articles                |                                                                                                                                                                                                                                                                                                  | `stacklist_create_article`, `stacklist_update_article_body`, `stacklist_publish_article`                                                                                                                                                                                                                            |
+| Findability and AI help | `stacklist_analyze_content`, `stacklist_check_ai_discoverability`, `stacklist_suggest_improvements`, `stacklist_suggest_card_note`, `stacklist_suggest_hub_bio`, `stacklist_get_stack_analytics`                                                                                                 | `stacklist_auto_tag_cards`, `stacklist_generate_summary`, `stacklist_generate_faq`                                                                                                                                                                                                                                  |
+| Profile                 | `stacklist_get_profile`                                                                                                                                                                                                                                                                          | `stacklist_update_profile`, `stacklist_manage_profile_element`, `stacklist_manage_featured_stacks`                                                                                                                                                                                                                  |
+| Workspaces and Radar    | `stacklist_list_workspaces`, `stacklist_get_workspace_contents`, `stacklist_get_radar_overview`                                                                                                                                                                                                  | `stacklist_add_stack_to_workspace`                                                                                                                                                                                                                                                                                  |
+| Brand personas          | `stacklist_list_persona_brands`, `stacklist_get_persona`, `stacklist_get_persona_job`                                                                                                                                                                                                            | `stacklist_confirm_persona_identity`, `stacklist_generate_persona`, `stacklist_import_persona`, `stacklist_update_persona`                                                                                                                                                                                          |
+| Pages                   | `stacklist_describe_surfaces`, `stacklist_list_surfaces`, `stacklist_get_surface`                                                                                                                                                                                                                | `stacklist_create_surface`, `stacklist_update_surface_blocks`, `stacklist_publish_surface`, `stacklist_connect_podcast_feed`                                                                                                                                                                                        |
+| Help and jobs           | `stacklist_get_help`, `stacklist_get_job`                                                                                                                                                                                                                                                        |                                                                                                                                                                                                                                                                                                                     |
+
+Good to know:
+
+- Stacklist's server has 59 tools. Roster leaves out `list_collections` and
+  `update_collection`, which Stacklist has retired: they change nothing and
+  only point to the page tools. `roster_call` reaches them, always after
+  asking.
+- Some tools spend from your Stacklist plan, as their descriptions say:
+  `stacklist_search_semantic_similar` uses search credits, the summary and FAQ
+  tools use AI credits, and generating a persona uses that brand's one
+  generation a week. A read that spends credits still changes nothing in your
+  account, so it does not ask first.
+- Deleting a stack, and confirming, generating or replacing a persona, take
+  Stacklist's own two steps: the first call changes nothing and has the
+  assistant check with you, the second does the work. Both are changes, so
+  Roster asks before each one.
+- The same Stacklist login cannot be connected twice under two names.
+- Stacklist's access tokens last an hour and are renewed by Roster when the
+  account is used. Each renewal also replaces the refresh token, and Roster
+  keeps the new one.
+- Stacklist offers no way for an app to revoke its own access. Disconnecting
+  deletes Roster's copy of the tokens, and the last access token stops working
+  within the hour.
 
 ## Gmail
 

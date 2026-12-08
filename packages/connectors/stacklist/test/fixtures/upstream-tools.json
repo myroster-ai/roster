@@ -1,0 +1,393 @@
+{
+  "_note": "Tool names, argument names, required arguments and read-only labels (annotations.readOnlyHint) of Stacklist's MCP server (mcp.stacklist.com/mcp), from its tools/list on 2026-12-08. Names only: no descriptions, no account data.",
+  "tools": {
+    "add_cards": {
+      "properties": ["cards", "skipUrlValidation", "stackIds"],
+      "required": ["cards"],
+      "readOnly": false
+    },
+    "add_stack_to_workspace": {
+      "properties": ["stackId", "stackName", "targetWorkspaceId"],
+      "required": ["targetWorkspaceId"],
+      "readOnly": false
+    },
+    "analyze_content": {
+      "properties": ["stackId", "stackName"],
+      "required": [],
+      "readOnly": true
+    },
+    "auto_tag_cards": {
+      "properties": ["stackId", "stackName"],
+      "required": [],
+      "readOnly": false
+    },
+    "check_ai_discoverability": {
+      "properties": ["stackId", "stackName", "target", "workspaceId"],
+      "required": [],
+      "readOnly": true
+    },
+    "confirm_persona_identity": {
+      "properties": ["confirm", "organizationId", "workspaceId"],
+      "required": ["organizationId", "workspaceId"],
+      "readOnly": false
+    },
+    "connect_podcast_feed": {
+      "properties": ["blockId", "expectedDocVersion", "feedUrl", "surfaceId", "title"],
+      "required": ["expectedDocVersion", "feedUrl", "surfaceId"],
+      "readOnly": false
+    },
+    "create_article": {
+      "properties": [
+        "deck",
+        "keepPrivate",
+        "markdown",
+        "published_at",
+        "stackIds",
+        "title",
+        "workspaceId"
+      ],
+      "required": ["markdown", "title"],
+      "readOnly": false
+    },
+    "create_stack": {
+      "properties": ["category", "imageUrl", "name", "notes", "privacy", "workspaceId"],
+      "required": ["name"],
+      "readOnly": false
+    },
+    "create_surface": {
+      "properties": ["slug", "templateId", "theme", "workspaceId"],
+      "required": ["slug"],
+      "readOnly": false
+    },
+    "delete_stack": {
+      "properties": ["confirmed", "stackId"],
+      "required": ["stackId"],
+      "readOnly": false
+    },
+    "describe_surfaces": {
+      "properties": ["block", "templateId"],
+      "required": [],
+      "readOnly": true
+    },
+    "enrich": {
+      "properties": ["content", "depth", "items", "mode", "source_type", "title", "url"],
+      "required": [],
+      "readOnly": true
+    },
+    "enrich_card_images": {
+      "properties": ["cardIds", "force", "stackId", "stackName"],
+      "required": [],
+      "readOnly": false
+    },
+    "generate_faq": {
+      "properties": [
+        "collectionId",
+        "forceRegenerate",
+        "itemCount",
+        "stackId",
+        "stackName",
+        "workspaceId"
+      ],
+      "required": [],
+      "readOnly": false
+    },
+    "generate_persona": {
+      "properties": ["confirm", "kind", "organizationId", "workspaceId"],
+      "required": ["kind", "organizationId", "workspaceId"],
+      "readOnly": false
+    },
+    "generate_summary": {
+      "properties": [
+        "collectionId",
+        "forceRegenerate",
+        "maxLength",
+        "stackId",
+        "stackName",
+        "workspaceId"
+      ],
+      "required": [],
+      "readOnly": false
+    },
+    "get_card_content": {
+      "properties": ["cardId", "mode"],
+      "required": ["cardId"],
+      "readOnly": true
+    },
+    "get_help": {
+      "properties": ["topic"],
+      "required": [],
+      "readOnly": true
+    },
+    "get_job": {
+      "properties": ["jobId"],
+      "required": ["jobId"],
+      "readOnly": true
+    },
+    "get_persona": {
+      "properties": ["organizationId", "target", "workspaceId"],
+      "required": ["organizationId", "workspaceId"],
+      "readOnly": true
+    },
+    "get_persona_job": {
+      "properties": ["jobId", "organizationId", "workspaceId"],
+      "required": ["jobId", "organizationId", "workspaceId"],
+      "readOnly": true
+    },
+    "get_profile": {
+      "properties": ["workspaceId"],
+      "required": [],
+      "readOnly": true
+    },
+    "get_radar_overview": {
+      "properties": ["workspaceId"],
+      "required": ["workspaceId"],
+      "readOnly": true
+    },
+    "get_recent_activity": {
+      "properties": ["limit", "offset", "type"],
+      "required": [],
+      "readOnly": true
+    },
+    "get_stack_analytics": {
+      "properties": ["stackId", "stackName", "windowDays"],
+      "required": [],
+      "readOnly": true
+    },
+    "get_stack_contents": {
+      "properties": ["fields", "limit", "offset", "rawText", "stackId", "stackName"],
+      "required": [],
+      "readOnly": true
+    },
+    "get_surface": {
+      "properties": ["surfaceId"],
+      "required": ["surfaceId"],
+      "readOnly": true
+    },
+    "get_trending_stacks": {
+      "properties": ["limit", "offset", "timeframe"],
+      "required": [],
+      "readOnly": true
+    },
+    "get_workspace_contents": {
+      "properties": ["fields", "limit", "offset", "workspaceId"],
+      "required": ["workspaceId"],
+      "readOnly": true
+    },
+    "import_persona": {
+      "properties": ["confirm", "organizationId", "replace", "text", "workspaceId"],
+      "required": ["organizationId", "text", "workspaceId"],
+      "readOnly": false
+    },
+    "list_collections": {
+      "properties": [],
+      "required": [],
+      "readOnly": true
+    },
+    "list_persona_brands": {
+      "properties": [],
+      "required": [],
+      "readOnly": true
+    },
+    "list_stacks": {
+      "properties": ["cursor", "fields", "limit", "offset", "order", "scope", "sortBy"],
+      "required": [],
+      "readOnly": true
+    },
+    "list_surfaces": {
+      "properties": ["limit", "offset", "workspaceId"],
+      "required": [],
+      "readOnly": true
+    },
+    "list_workspaces": {
+      "properties": [],
+      "required": [],
+      "readOnly": true
+    },
+    "manage_featured_stacks": {
+      "properties": [
+        "action",
+        "confirmed",
+        "displayVariant",
+        "stackId",
+        "stackName",
+        "stackOrder",
+        "workspaceId"
+      ],
+      "required": ["action"],
+      "readOnly": false
+    },
+    "manage_profile_element": {
+      "properties": [
+        "action",
+        "element",
+        "itemId",
+        "items",
+        "order",
+        "replaceExisting",
+        "title",
+        "type",
+        "url",
+        "workspaceId"
+      ],
+      "required": ["action", "element"],
+      "readOnly": false
+    },
+    "publish_article": {
+      "properties": ["cardId", "expectedVersion", "published_at"],
+      "required": ["cardId"],
+      "readOnly": false
+    },
+    "publish_surface": {
+      "properties": ["acknowledgeUnconfirmed", "expectedDocVersion", "surfaceId"],
+      "required": ["expectedDocVersion", "surfaceId"],
+      "readOnly": false
+    },
+    "remove_cards": {
+      "properties": ["cardIds", "confirmed"],
+      "required": ["cardIds"],
+      "readOnly": false
+    },
+    "save_markdown_batch": {
+      "properties": ["items", "skip_enrichment"],
+      "required": ["items"],
+      "readOnly": false
+    },
+    "save_to_stacklist": {
+      "properties": [
+        "aco",
+        "content",
+        "content_url",
+        "file_name",
+        "file_path",
+        "format",
+        "model",
+        "platform",
+        "skip_enrichment",
+        "stackIds",
+        "tags",
+        "threadId",
+        "title",
+        "url"
+      ],
+      "required": [],
+      "readOnly": false
+    },
+    "search_cards": {
+      "properties": ["limit", "offset", "query", "stackId"],
+      "required": ["query"],
+      "readOnly": true
+    },
+    "search_semantic_similar": {
+      "properties": ["limit", "resourceId", "resourceName", "resourceType", "similarityThreshold"],
+      "required": ["resourceType"],
+      "readOnly": true
+    },
+    "search_stacks": {
+      "properties": ["category", "limit", "offset", "query"],
+      "required": ["query"],
+      "readOnly": true
+    },
+    "set_related_cards": {
+      "properties": ["cardId", "targetIds"],
+      "required": ["cardId", "targetIds"],
+      "readOnly": false
+    },
+    "suggest_card_note": {
+      "properties": ["cardId"],
+      "required": ["cardId"],
+      "readOnly": true
+    },
+    "suggest_hub_bio": {
+      "properties": ["workspaceId"],
+      "required": [],
+      "readOnly": true
+    },
+    "suggest_improvements": {
+      "properties": ["stackId", "stackName", "target", "workspaceId"],
+      "required": [],
+      "readOnly": true
+    },
+    "update_article_body": {
+      "properties": ["cardId", "expectedVersion", "markdown", "mode", "section", "sectionIndex"],
+      "required": ["cardId", "expectedVersion", "markdown", "mode"],
+      "readOnly": false
+    },
+    "update_card": {
+      "properties": [
+        "cardId",
+        "headerButtons",
+        "imageUrl",
+        "notes",
+        "refresh_enrichment",
+        "tags",
+        "title",
+        "website"
+      ],
+      "required": ["cardId"],
+      "readOnly": false
+    },
+    "update_collection": {
+      "properties": [],
+      "required": [],
+      "readOnly": true
+    },
+    "update_persona": {
+      "properties": ["field", "kind", "organizationId", "target", "value", "workspaceId"],
+      "required": ["field", "kind", "organizationId", "value", "workspaceId"],
+      "readOnly": false
+    },
+    "update_profile": {
+      "properties": [
+        "bio",
+        "coverUrl",
+        "displayName",
+        "fullName",
+        "isPublic",
+        "mainColor",
+        "notes",
+        "photoUrl",
+        "privateProfile",
+        "profileTemplate",
+        "replaceExisting",
+        "slug",
+        "username",
+        "workspaceId"
+      ],
+      "required": [],
+      "readOnly": false
+    },
+    "update_stack": {
+      "properties": [
+        "cardIds",
+        "category",
+        "confirmClearCards",
+        "confirmRemoveCards",
+        "featuredCardId",
+        "headerButtons",
+        "heroCardId",
+        "imageUrl",
+        "name",
+        "notes",
+        "privacy",
+        "stackId"
+      ],
+      "required": ["stackId"],
+      "readOnly": false
+    },
+    "update_surface_blocks": {
+      "properties": ["expectedDocVersion", "ops", "surfaceId"],
+      "required": ["expectedDocVersion", "ops", "surfaceId"],
+      "readOnly": false
+    },
+    "upload_file_card": {
+      "properties": ["fileName", "skipEnrichment", "stackIds", "tags", "title", "url"],
+      "required": ["url"],
+      "readOnly": false
+    },
+    "validate_urls": {
+      "properties": ["urls"],
+      "required": ["urls"],
+      "readOnly": true
+    }
+  }
+}

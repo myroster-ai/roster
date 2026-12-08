@@ -159,7 +159,7 @@ When the assistant wants to change something, for example create an issue,
 Roster shows you a prompt that names the account and what will be written.
 Nothing happens until you accept it.
 
-Linear, Cloudflare, Craft, Notion and ClickUp need no setup. Gmail needs an OAuth client that you create in
+Linear, Cloudflare, Craft, Notion, ClickUp and Stacklist need no setup. Gmail needs an OAuth client that you create in
 Google Cloud first: see [Connectors](connectors.md).
 
 ## Everyday commands
