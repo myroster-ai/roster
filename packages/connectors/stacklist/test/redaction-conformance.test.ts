@@ -1,9 +1,11 @@
 /**
  * Stacklist tokens must never reach a log.
  *
- * The canaries are synthetic, built to the shapes read off live tokens on
- * 2026-12-08 (by character class only, never logged). See the Linear suite for
- * why a canary invented to fit the pattern is worse than none.
+ * The canaries are synthetic: a JWT for the access token, and opaque strings
+ * across the length range the refresh pattern accepts. See the Linear suite for
+ * why a canary invented to fit the pattern is worse than none. How this pattern
+ * behaves next to every other bundled connector's is checked in the gateway's
+ * `secret-patterns.test.ts`.
  */
 
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
@@ -13,7 +15,6 @@ import {
   registerSecretPattern,
   resetSecretPatterns,
 } from '@roster/redaction';
-import { craftConnector } from '@roster/connector-craft';
 import { stacklistConnector } from '../src/index';
 
 /** `n` characters cycling through `alphabet`: deterministic, and not a real token. */
@@ -23,10 +24,10 @@ const ALNUM = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
 const B64URL = `${ALNUM}-_`;
 const LOWER = 'abcdefghijklmnopqrstuvwxyz0123456789';
 
-/** Access: a JWT, segments of 70/867/43 characters. */
-const ACCESS = `eyJ${fill(B64URL, 67)}.${fill(B64URL, 867)}.${fill(B64URL, 43)}`;
-/** Refresh: 12 characters of [a-z0-9], no prefix, no separators. */
-const REFRESH = fill(LOWER, 12);
+/** A JWT: header, payload and signature in base64url. */
+const ACCESS = `eyJ${fill(B64URL, 40)}.${fill(B64URL, 400)}.${fill(B64URL, 43)}`;
+/** Refresh tokens across the accepted range, in both character mixes. */
+const REFRESHES = [fill(LOWER, 8), fill(LOWER, 12), fill(B64URL, 40), fill(ALNUM, 64)];
 
 describe('stacklist redaction', () => {
   beforeAll(() => {
@@ -50,42 +51,58 @@ describe('stacklist redaction', () => {
     expect(hits[0]?.value).toBe(ACCESS);
   });
 
-  it('redacts the refresh token wherever it is labelled as one, exactly once', () => {
-    for (const line of [
-      `{"access_token":"x","refresh_token":"${REFRESH}","expires_in":3600}`,
-      `{"refresh_token": "${REFRESH}"}`,
-      // JSON inside a JSON string, as an error body quoted in a log line.
-      `{"body":"{\\"refresh_token\\":\\"${REFRESH}\\"}"}`,
-      `grant_type=refresh_token&refresh_token=${REFRESH}&client_id=c`,
-    ]) {
-      const red = redactSecrets(line);
-      expect(red, line).not.toContain(REFRESH);
-      expect(red, line).toContain('[REDACTED]');
-      const hits = scanForSecrets(line);
-      expect(hits, line).toHaveLength(1);
-      expect(hits[0]?.value).toBe(REFRESH);
+  it('redacts a refresh token wherever it is labelled as one, exactly once', () => {
+    for (const refresh of REFRESHES) {
+      for (const line of [
+        `{"access_token":"x","refresh_token":"${refresh}","expires_in":3600}`,
+        `{"refresh_token": "${refresh}"}`,
+        // Pretty-printed, as JSON.stringify(value, null, 2) writes it.
+        `{\n  "refresh_token":\t"${refresh}"\n}`,
+        // JSON inside a JSON string, as an error body quoted in a log line.
+        `{"body":"{\\"refresh_token\\":\\"${refresh}\\"}"}`,
+        `grant_type=refresh_token&refresh_token=${refresh}&client_id=c`,
+      ]) {
+        const red = redactSecrets(line);
+        expect(red, line).not.toContain(refresh);
+        expect(red, line).toContain('[REDACTED]');
+        const hits = scanForSecrets(line);
+        expect(hits, line).toHaveLength(1);
+        expect(hits[0]?.value).toBe(refresh);
+      }
     }
   });
 
-  it('leaves the same shape alone where it is not labelled a refresh token', () => {
-    // Twelve lowercase letters and digits is an id, a slug or a word: redaction
+  it('leaves the same shapes alone where they are not labelled a refresh token', () => {
+    // A short run of letters and digits is an id, a slug or a word: redaction
     // runs over every tool result, and those must reach the assistant intact.
+    const id = fill(LOWER, 12);
     for (const text of [
-      REFRESH,
-      `stack ${REFRESH} has 3 cards`,
-      `{"slug":"${REFRESH}","id":"${fill(LOWER, 12)}"}`,
+      id,
+      `stack ${id} has 3 cards`,
+      `{"slug":"${id}","id":"${fill(LOWER, 20)}"}`,
       'grant_type=refresh_token&client_id=c',
     ]) {
       expect(redactSecrets(text)).toBe(text);
     }
   });
 
-  it('matches a refresh token once even with Craft’s pattern registered too', () => {
-    // Both connectors are bundled, so both patterns run on every line.
-    for (const p of craftConnector.secretPatterns ?? []) registerSecretPattern(p);
-    const line = `{"refresh_token":"${REFRESH}"}`;
-    expect(scanForSecrets(line)).toHaveLength(1);
-    const long = fill(ALNUM, 180);
-    expect(scanForSecrets(`{"refresh_token":"${long}"}`)).toHaveLength(1);
+  it('leaves a labelled value that runs on with ":" or "." to its own provider', () => {
+    // Notion's, Linear's and Cloudflare's tokens are `<id>:<secret>…`. Masking
+    // only the part before the first `:` would hide the prefix their own
+    // patterns look for and leave the secret parts in the clear.
+    for (const value of [
+      `${fill(LOWER, 12)}:${fill(ALNUM, 24)}`,
+      `${fill(LOWER, 12)}.${fill(ALNUM, 24)}`,
+    ]) {
+      expect(scanForSecrets(`{"refresh_token":"${value}"}`)).toHaveLength(0);
+    }
+  });
+
+  it('stays linear on long runs of whitespace', () => {
+    // With `\s*` in the lookbehind, 100 KB of spaces took about 7 seconds.
+    const text = `${' '.repeat(200_000)}refresh_token=${fill(LOWER, 12)}`;
+    const start = performance.now();
+    expect(scanForSecrets(text)).toHaveLength(1);
+    expect(performance.now() - start).toBeLessThan(1_000);
   });
 });

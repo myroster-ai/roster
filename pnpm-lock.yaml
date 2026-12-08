@@ -255,9 +255,6 @@ importers:
         specifier: workspace:*
         version: link:../../connector-sdk
     devDependencies:
-      '@roster/connector-craft':
-        specifier: workspace:*
-        version: link:../craft
       '@roster/redaction':
         specifier: workspace:*
         version: link:../../redaction

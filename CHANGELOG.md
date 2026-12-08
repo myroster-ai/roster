@@ -21,6 +21,17 @@ always listed under "Changed" or "Removed" with what to do about them.
   token, so disconnecting deletes Roster's copy and the last access token
   expires within the hour. See docs/connectors.md.
 
+### Fixed
+
+- A change no longer refuses `null` or a blank value for a required argument
+  whose own schema accepts it. Stacklist's persona tools take
+  `organizationId: null` for the personal account, and every such call was
+  refused before anyone was asked. Plain text arguments such as ids are still
+  refused when blank.
+- Craft's refresh-token pattern no longer slows down on long runs of spaces.
+  Patterns run on every tool result, and about 100 KB of spaces in one held
+  the gateway for some 6 seconds.
+
 ### Security
 
 - Every connector tool now states whether it changes anything. Before, a tool

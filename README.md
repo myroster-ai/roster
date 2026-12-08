@@ -213,6 +213,6 @@ the [Code of Conduct](CODE_OF_CONDUCT.md).
 
 [Apache License 2.0](LICENSE). Copyright 2026 The Roster Authors.
 
-Linear, Cloudflare, Craft, Notion, ClickUp, Stacklist, Gmail and the other product names are trademarks of their
+Linear, Cloudflare, Craft, Notion, ClickUp, Gmail and the other product names are trademarks of their
 owners. Roster is an independent project and is not affiliated with or endorsed
 by them.

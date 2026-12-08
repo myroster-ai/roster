@@ -491,14 +491,23 @@ function refuseUndeclared(spec: ConnectorToolSpec, args: Record<string, unknown>
  * key changes what the call does: `linear_update_issue` without `id` would
  * reach Linear's `save_issue` as a CREATE, under a prompt that said update.
  * Missing means absent, null, or a string with nothing but spaces in it: a
- * provider may trim `"  "` to nothing and treat it as absent. Checked with the undeclared
- * arguments, before the account is looked up and before anyone is asked.
+ * provider may trim `"  "` to nothing and treat it as absent. Two exceptions
+ * come from the argument's own schema, where the app has said the value means
+ * something: `null` when the schema accepts null (Stacklist's personas take
+ * `organizationId: null` for the personal account), and a blank string when
+ * the schema also accepts a type other than string (a value that is a string
+ * or a list, where `""` clears it). A plain string argument, such as an id,
+ * stays strict. Checked with the undeclared arguments, before the account is
+ * looked up and before anyone is asked.
  */
 function refuseMissing(spec: ConnectorToolSpec, args: Record<string, unknown>): void {
-  const required = (spec.inputSchema as { required?: unknown }).required;
-  if (!Array.isArray(required)) return;
-  const missing = required.filter(
-    (key): key is string => typeof key === 'string' && isAbsent(args[key]),
+  const schema = spec.inputSchema as { required?: unknown; properties?: unknown };
+  if (!Array.isArray(schema.required)) return;
+  const properties = (
+    schema.properties && typeof schema.properties === 'object' ? schema.properties : {}
+  ) as Record<string, unknown>;
+  const missing = schema.required.filter(
+    (key): key is string => typeof key === 'string' && isAbsent(args[key], properties[key]),
   );
   if (missing.length === 0) return;
   throw new Error(
@@ -506,8 +515,27 @@ function refuseMissing(spec: ConnectorToolSpec, args: Record<string, unknown>): 
   );
 }
 
-function isAbsent(value: unknown): boolean {
-  return value === undefined || value === null || (typeof value === 'string' && !value.trim());
+function isAbsent(value: unknown, property: unknown): boolean {
+  if (value === undefined) return true;
+  const types = schemaTypes(property);
+  if (value === null) return !types.has('null');
+  if (typeof value === 'string' && !value.trim()) {
+    return ![...types].some((type) => type !== 'string' && type !== 'null');
+  }
+  return false;
+}
+
+/** The JSON types a property's schema accepts, from `type` and its `anyOf`/`oneOf` branches. */
+function schemaTypes(property: unknown): Set<string> {
+  const types = new Set<string>();
+  if (!property || typeof property !== 'object') return types;
+  const p = property as { type?: unknown; anyOf?: unknown; oneOf?: unknown };
+  for (const t of Array.isArray(p.type) ? p.type : [p.type])
+    if (typeof t === 'string') types.add(t);
+  for (const branch of [p.anyOf, p.oneOf]) {
+    if (Array.isArray(branch)) for (const b of branch) for (const t of schemaTypes(b)) types.add(t);
+  }
+  return types;
 }
 
 function requireString(args: Record<string, unknown>, key: string): string {

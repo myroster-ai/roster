@@ -16,12 +16,18 @@
  *
  * Schemas are Stacklist's own, unchanged: they are small (under 2 KB each), and
  * already list every field each tool takes and nothing else. Stacklist labels
- * every tool, so `mutates` and `destructive` follow its `readOnlyHint` and
- * `destructiveHint`, and a test holds each read to its label.
+ * every tool, so `mutates` follows its `readOnlyHint` (a test holds each read
+ * to the label in the recorded tool list) and `destructive` its
+ * `destructiveHint`, as listed on 2026-12-08 (the gateway's annotation test
+ * pins which writes are destructive).
  *
- * Stacklist's own two-step confirmations (deleting a stack, generating or
- * confirming a persona) work as they do anywhere else: both calls are writes,
- * so Roster asks before each one.
+ * Stacklist's own two-step confirmations work as they do anywhere else, and
+ * both calls are writes: `delete_stack` and `remove_cards` take
+ * `confirmed: true`, `update_stack` takes `confirmRemoveCards` when it would
+ * drop cards, `manage_featured_stacks` takes `confirmed` before featuring a
+ * private stack, and the persona tools hand back a `confirmToken`. On an
+ * account set to ask, Roster asks before each call; on a trusted account it
+ * asks before neither, and Stacklist's own step is the only check left.
  *
  * Stacklist's authorization server advertises no `revocation_endpoint`. On
  * disconnect Roster deletes its copy of the tokens and says that Stacklist
@@ -49,31 +55,29 @@ export const stacklistConnector = defineConnector({
    */
   tokenLongevity: 'rotating',
   /**
-   * Two shapes, read off live tokens by character class only (never logged):
+   * The access token is a JWT, which Roster's built-in `jwt` pattern masks;
+   * declaring it again here would match every access token twice.
    *
-   *   access  : a JWT, `eyJ…` in three base64url segments (70/867/43
-   *             characters). Roster's built-in `jwt` pattern masks it, and the
-   *             conformance test checks that against this shape. Declaring it
-   *             again here would match every access token twice.
-   *   refresh : 12 characters of [a-z0-9], no prefix and no separators, the
-   *             same shape after a refresh.
+   * The refresh token is a short opaque string with no prefix, which cannot be
+   * told from an id or a slug, and redaction runs over every tool result, not
+   * only logs. So, as for Craft, the pattern matches only where the token is
+   * labelled as one: a `refresh_token` key in JSON (escaped or not) or a form
+   * body. That is how a refresh token appears in what Roster handles; it is
+   * never sent to Stacklist's MCP server.
    *
-   * Twelve lowercase letters and digits cannot be told from data: an id, a
-   * slug or a word with a number in it has that shape, and redaction runs over
-   * every tool result, not only logs. So, as for Craft, the refresh pattern
-   * matches only where the token is labelled as one: a `refresh_token` key in
-   * JSON (escaped or not) or a form body. That is how a refresh token appears
-   * in what Roster handles; it is never sent to Stacklist's MCP server.
-   *
-   * The length range sits around the observed 12, so a small change in
-   * Stacklist's format still matches; the class takes upper case, `_` and `-`
-   * for the same reason. Craft's own labelled pattern starts at 160
-   * characters, so the two never match the same token.
+   * Two limits keep it safe next to the other connectors' patterns, which all
+   * run on every line:
+   *   - the whitespace around `:` or `=` is bounded, so a long run of spaces in
+   *     a tool result cannot make the lookbehind rescan it at every position;
+   *   - it stops short of a value that runs on with `:` or `.`, so it never
+   *     masks only the first part of another provider's token (Notion's,
+   *     Linear's and Cloudflare's are `<id>:<secret>…`) and leaves the rest
+   *     for that provider's pattern, which then no longer sees its prefix.
    */
   secretPatterns: [
     {
       name: 'stacklist-refresh',
-      re: /(?<=refresh_token\\?["']?\s*[:=]\s*\\?["']?)[A-Za-z0-9_-]{8,64}(?![A-Za-z0-9_-])/g,
+      re: /(?<=refresh_token\\?["']?[ \t]{0,8}[:=][ \t]{0,8}\\?["']?)[A-Za-z0-9_-]{8,64}(?![A-Za-z0-9_:.-])/g,
     },
   ],
   identity: {

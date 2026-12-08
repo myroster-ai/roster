@@ -277,7 +277,7 @@ const connectors = [
   {
     name: 'Stacklist',
     status: 'Ready',
-    body: 'Stacks, cards, articles, profiles, workspaces and pages, one login per name.',
+    body: 'Stacks, cards, articles, profiles, workspaces, pages and personas, one login per name.',
     note: 'Nothing to set up.',
     tools: 57,
   },

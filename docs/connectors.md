@@ -283,22 +283,42 @@ Good to know:
   `update_collection`, which Stacklist has retired: they change nothing and
   only point to the page tools. `roster_call` reaches them, always after
   asking.
-- Some tools spend from your Stacklist plan, as their descriptions say:
-  `stacklist_search_semantic_similar` uses search credits, the summary and FAQ
-  tools use AI credits, and generating a persona uses that brand's one
-  generation a week. A read that spends credits still changes nothing in your
-  account, so it does not ask first.
-- Deleting a stack, and confirming, generating or replacing a persona, take
-  Stacklist's own two steps: the first call changes nothing and has the
-  assistant check with you, the second does the work. Both are changes, so
-  Roster asks before each one.
+- Some reads use your Stacklist plan and limits without changing anything,
+  so they run without asking, also on a read-only account:
+  `stacklist_search_semantic_similar` uses search credits, as its description
+  says, and the AI reads (`stacklist_check_ai_discoverability` and the three
+  `stacklist_suggest_` tools) count toward your Stacklist usage limits.
+  `stacklist_enrich` and `stacklist_validate_urls` have Stacklist fetch the web
+  addresses the assistant gives them. Roster follows Stacklist's own label for
+  each tool here, as it does for every app.
+- Among the changes, the summary and FAQ tools use AI credits, and generating
+  a persona uses that brand's one generation a week.
+- Some changes take Stacklist's own second step, where the first call changes
+  nothing and has the assistant check with you:
+  - `stacklist_delete_stack` and `stacklist_remove_cards` need
+    `confirmed: true`;
+  - `stacklist_update_stack` needs `confirmRemoveCards` when it would drop
+    cards;
+  - `stacklist_manage_featured_stacks` needs `confirmed` before featuring a
+    private stack, which makes it public;
+  - the persona tools hand back a `confirmToken` for the second call.
+
+  On an account set to ask, Roster asks before both calls. On a trusted
+  account it asks before neither, and Stacklist's own step is the only check.
+  If you approve on Roster's approval page (with a passkey, or from an app that
+  cannot show Roster's prompt), the first call's answer, with any
+  `confirmToken`, shows on that page and not to the assistant: give the token
+  to the assistant yourself.
+
+- Persona tools take `organizationId: null` for your personal account.
 - The same Stacklist login cannot be connected twice under two names.
 - Stacklist's access tokens last an hour and are renewed by Roster when the
   account is used. Each renewal also replaces the refresh token, and Roster
   keeps the new one.
-- Stacklist offers no way for an app to revoke its own access. Disconnecting
-  deletes Roster's copy of the tokens, and the last access token stops working
-  within the hour.
+- Stacklist offers no way for an app to revoke its own access, and Roster found
+  no page in Stacklist for removing one. Disconnecting deletes Roster's copy of
+  the tokens, which was the only copy, and the last access token stops working
+  within the hour. The refresh token is not cancelled at Stacklist itself.
 
 ## Gmail
 
