@@ -13,6 +13,7 @@ the tokens are protected, and where that protection ends.
 │  Cursor, …)  │    results    └─────────┬──────────┘     results     │ Craft        │
 └──────────────┘                         │                            │ Notion       │
                                          │                            │ ClickUp      │
+                                         │                            │ Stacklist    │
                                          │                            │ Gmail API    │
                                 encrypted tokens only                 └──────────────┘
                                          ▼
@@ -23,12 +24,12 @@ the tokens are protected, and where that protection ends.
 ```
 
 - **The gateway** is one process. It is an MCP server to your assistant, and an
-  MCP client to Linear, Cloudflare, Craft, Notion and ClickUp.
+  MCP client to Linear, Cloudflare, Craft, Notion, ClickUp and Stacklist.
 - **Postgres** stores the connected accounts. Tokens are stored encrypted.
 - **The master key** is what decrypts them. It lives in the gateway's
   environment, or in Google Cloud KMS, and never in the database.
 - **The apps** are reached through their own official remote MCP servers where
-  anyone can use them: Linear, Cloudflare, Craft, Notion and ClickUp. Gmail is the exception. Google's Gmail
+  anyone can use them: Linear, Cloudflare, Craft, Notion, ClickUp and Stacklist. Gmail is the exception. Google's Gmail
   MCP server is a preview that each Google Cloud project must be enrolled in, so
   Roster calls the regular Gmail API instead, for its nine tools only.
 

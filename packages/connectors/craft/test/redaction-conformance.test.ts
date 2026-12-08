@@ -85,4 +85,12 @@ describe('craft redaction', () => {
       expect(redactSecrets(text)).toBe(text);
     }
   });
+
+  it('stays linear on long runs of whitespace', () => {
+    // With `\s*` in the lookbehind, 100 KB of spaces took about 6 seconds.
+    const text = `${' '.repeat(200_000)}refresh_token=${REFRESH}`;
+    const start = performance.now();
+    expect(scanForSecrets(text)).toHaveLength(1);
+    expect(performance.now() - start).toBeLessThan(1_000);
+  });
 });

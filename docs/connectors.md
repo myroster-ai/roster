@@ -12,6 +12,7 @@ provider's answer, passed through and never stored.
 | [Craft](#craft)           | None                                   | Any number, one per space      |
 | [Notion](#notion)         | None                                   | Any number, one per workspace  |
 | [ClickUp](#clickup)       | None                                   | Any number, one per login      |
+| [Stacklist](#stacklist)   | None                                   | Any number, one per login      |
 | [Gmail](#gmail)           | Create an OAuth client in Google Cloud | Any number (see the limits)    |
 
 Tools marked **asks first** change something, so Roster shows you a prompt
@@ -249,6 +250,75 @@ Good to know:
 - ClickUp offers no way for an app to revoke its own access. Disconnecting
   deletes Roster's copy of the token; to end the access at ClickUp too, remove
   the app in ClickUp's settings.
+
+## Stacklist
+
+Nothing to configure. Stacklist's MCP server lets an app register itself, as
+Linear's does.
+
+**Connect:** ask the assistant to connect a Stacklist account and give it a
+name. Open the link, sign in to Stacklist and approve. One connection is one
+Stacklist login, with every workspace that login belongs to; the assistant
+names a workspace by its id. To keep two logins apart, connect each under its
+own name.
+
+All 57 tools are Stacklist's own, under Stacklist's names and with its own
+argument lists. Each tool's description says what it does; the assistant sees
+them all.
+
+| Area                    | Reads                                                                                                                                                                                                                                                                                            | Changes (ask first)                                                                                                                                                                                                                                                                                                 |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Stacks and cards        | `stacklist_list_stacks`, `stacklist_get_stack_contents`, `stacklist_search_stacks`, `stacklist_search_cards`, `stacklist_search_semantic_similar`, `stacklist_get_trending_stacks`, `stacklist_get_recent_activity`, `stacklist_get_card_content`, `stacklist_validate_urls`, `stacklist_enrich` | `stacklist_create_stack`, `stacklist_update_stack`, `stacklist_delete_stack`, `stacklist_add_cards`, `stacklist_save_to_stacklist`, `stacklist_save_markdown_batch`, `stacklist_upload_file_card`, `stacklist_update_card`, `stacklist_set_related_cards`, `stacklist_remove_cards`, `stacklist_enrich_card_images` |
+| Articles                |                                                                                                                                                                                                                                                                                                  | `stacklist_create_article`, `stacklist_update_article_body`, `stacklist_publish_article`                                                                                                                                                                                                                            |
+| Findability and AI help | `stacklist_analyze_content`, `stacklist_check_ai_discoverability`, `stacklist_suggest_improvements`, `stacklist_suggest_card_note`, `stacklist_suggest_hub_bio`, `stacklist_get_stack_analytics`                                                                                                 | `stacklist_auto_tag_cards`, `stacklist_generate_summary`, `stacklist_generate_faq`                                                                                                                                                                                                                                  |
+| Profile                 | `stacklist_get_profile`                                                                                                                                                                                                                                                                          | `stacklist_update_profile`, `stacklist_manage_profile_element`, `stacklist_manage_featured_stacks`                                                                                                                                                                                                                  |
+| Workspaces and Radar    | `stacklist_list_workspaces`, `stacklist_get_workspace_contents`, `stacklist_get_radar_overview`                                                                                                                                                                                                  | `stacklist_add_stack_to_workspace`                                                                                                                                                                                                                                                                                  |
+| Brand personas          | `stacklist_list_persona_brands`, `stacklist_get_persona`, `stacklist_get_persona_job`                                                                                                                                                                                                            | `stacklist_confirm_persona_identity`, `stacklist_generate_persona`, `stacklist_import_persona`, `stacklist_update_persona`                                                                                                                                                                                          |
+| Pages                   | `stacklist_describe_surfaces`, `stacklist_list_surfaces`, `stacklist_get_surface`                                                                                                                                                                                                                | `stacklist_create_surface`, `stacklist_update_surface_blocks`, `stacklist_publish_surface`, `stacklist_connect_podcast_feed`                                                                                                                                                                                        |
+| Help and jobs           | `stacklist_get_help`, `stacklist_get_job`                                                                                                                                                                                                                                                        |                                                                                                                                                                                                                                                                                                                     |
+
+Good to know:
+
+- Stacklist's server has 59 tools. Roster leaves out `list_collections` and
+  `update_collection`, which Stacklist has retired: they change nothing and
+  only point to the page tools. `roster_call` reaches them, always after
+  asking.
+- Some reads use your Stacklist plan and limits without changing anything,
+  so they run without asking, also on a read-only account:
+  `stacklist_search_semantic_similar` uses search credits, as its description
+  says, and the AI reads (`stacklist_check_ai_discoverability` and the three
+  `stacklist_suggest_` tools) count toward your Stacklist usage limits.
+  `stacklist_enrich` and `stacklist_validate_urls` have Stacklist fetch the web
+  addresses the assistant gives them. Roster follows Stacklist's own label for
+  each tool here, as it does for every app.
+- Among the changes, the summary and FAQ tools use AI credits, and generating
+  a persona uses that brand's one generation a week.
+- Some changes take Stacklist's own second step, where the first call changes
+  nothing and has the assistant check with you:
+  - `stacklist_delete_stack` and `stacklist_remove_cards` need
+    `confirmed: true`;
+  - `stacklist_update_stack` needs `confirmRemoveCards` when it would drop
+    cards;
+  - `stacklist_manage_featured_stacks` needs `confirmed` before featuring a
+    private stack, which makes it public;
+  - the persona tools hand back a `confirmToken` for the second call.
+
+  On an account set to ask, Roster asks before both calls. On a trusted
+  account it asks before neither, and Stacklist's own step is the only check.
+  If you approve on Roster's approval page (with a passkey, or from an app that
+  cannot show Roster's prompt), the first call's answer, with any
+  `confirmToken`, shows on that page and not to the assistant: give the token
+  to the assistant yourself.
+
+- Persona tools take `organizationId: null` for your personal account.
+- The same Stacklist login cannot be connected twice under two names.
+- Stacklist's access tokens last an hour and are renewed by Roster when the
+  account is used. Each renewal also replaces the refresh token, and Roster
+  keeps the new one.
+- Stacklist offers no way for an app to revoke its own access, and Roster found
+  no page in Stacklist for removing one. Disconnecting deletes Roster's copy of
+  the tokens, which was the only copy, and the last access token stops working
+  within the hour. The refresh token is not cancelled at Stacklist itself.
 
 ## Gmail
 

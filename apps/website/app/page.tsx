@@ -275,6 +275,13 @@ const connectors = [
     tools: 66,
   },
   {
+    name: 'Stacklist',
+    status: 'Ready',
+    body: 'Stacks, cards, articles, profiles, workspaces, pages and personas, one login per name.',
+    note: 'Nothing to set up.',
+    tools: 57,
+  },
+  {
     name: 'Gmail',
     status: 'Ready',
     body: 'Read mail and write drafts. It cannot send, or delete mail.',

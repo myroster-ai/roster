@@ -23,6 +23,7 @@
     "@roster/connector-linear": "workspace:*",
     "@roster/connector-notion": "workspace:*",
     "@roster/connector-sdk": "workspace:*",
+    "@roster/connector-stacklist": "workspace:*",
     "@roster/core-domain": "workspace:*",
     "@roster/db": "workspace:*",
     "@roster/oauth": "workspace:*",

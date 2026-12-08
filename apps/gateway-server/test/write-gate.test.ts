@@ -58,6 +58,21 @@ const connector = defineConnector({
         required: ['id'],
       },
     },
+    {
+      // Like Stacklist's persona writes: `null` names the personal account,
+      // and `""` or `[]` clears a value.
+      name: 'fake_set',
+      description: 'write',
+      mutates: true,
+      inputSchema: {
+        type: 'object',
+        properties: {
+          org: { anyOf: [{ type: 'string' }, { type: 'null' }] },
+          value: { anyOf: [{ type: 'string' }, { type: 'array', items: {} }] },
+        },
+        required: ['org', 'value'],
+      },
+    },
   ],
 });
 
@@ -244,6 +259,46 @@ describe('write gate', () => {
       );
       expect(res.isError, JSON.stringify(args)).toBe(true);
       expect(res.content[0]?.text).toContain('fake_update needs "id". Nothing was changed.');
+    }
+    expect(seen).toEqual([]);
+    expect(calls).toEqual([]);
+  });
+
+  it("takes null and a blank value where the argument's schema accepts them", async () => {
+    const { router, calls } = await harness();
+    const { confirmer, seen } = recordingConfirmer({ approved: true });
+    for (const args of [
+      { org: null, value: '' },
+      { org: null, value: [] },
+      { org: 'o1', value: 'x' },
+    ]) {
+      const res = await router.call(
+        'fake_set',
+        { account: 'business', ...args },
+        { ownerId: OWNER, confirmWrite: confirmer },
+      );
+      expect(res.isError, JSON.stringify(args)).toBe(false);
+    }
+    expect(seen).toHaveLength(3);
+    expect(calls).toEqual(['fake_set', 'fake_set', 'fake_set']);
+  });
+
+  it('still refuses what the schema does not accept, even where it takes null or blank', async () => {
+    const { router, calls } = await harness();
+    const { confirmer, seen } = recordingConfirmer({ approved: true });
+    for (const [args, missing] of [
+      [{ value: 'x' }, '"org"'],
+      [{ org: '  ', value: 'x' }, '"org"'],
+      [{ org: 'o1', value: null }, '"value"'],
+      [{ org: 'o1' }, '"value"'],
+    ] as const) {
+      const res = await router.call(
+        'fake_set',
+        { account: 'business', ...args },
+        { ownerId: OWNER, confirmWrite: confirmer },
+      );
+      expect(res.isError, JSON.stringify(args)).toBe(true);
+      expect(res.content[0]?.text).toContain(`fake_set needs ${missing}. Nothing was changed.`);
     }
     expect(seen).toEqual([]);
     expect(calls).toEqual([]);

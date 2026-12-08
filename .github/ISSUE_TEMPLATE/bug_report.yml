@@ -61,6 +61,7 @@ body:
         - Craft
         - Notion
         - ClickUp
+        - Stacklist
         - Gmail
   - type: input
     id: client

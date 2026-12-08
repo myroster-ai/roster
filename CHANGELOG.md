@@ -9,6 +9,18 @@ always listed under "Changed" or "Removed" with what to do about them.
 
 ## [Unreleased]
 
+### Added
+
+- A Stacklist connector, with nothing to set up: Stacklist's MCP server lets
+  Roster register itself. One connection is one Stacklist login, with its
+  workspaces. It offers 57 of Stacklist's 59 tools, under their own names and
+  with their own argument lists: stacks, cards, articles, profiles,
+  workspaces, pages, personas and the findability tools. Stacklist's two
+  retired collection tools are left out. Reads are held to Stacklist's own
+  read-only labels, like the other connectors. Stacklist cannot revoke a
+  token, so disconnecting deletes Roster's copy and the last access token
+  expires within the hour. See docs/connectors.md.
+
 ### Changed
 
 - **Roster refuses to start when the database does not enforce row-level
@@ -20,6 +32,17 @@ always listed under "Changed" or "Removed" with what to do about them.
   `ROSTER_REFRESHER_DATABASE_URL` at `roster_refresher`, or set
   `ROSTER_ALLOW_UNENFORCED_RLS=1` to start anyway (docs/configuration.md,
   "Database roles").
+
+### Fixed
+
+- A change no longer refuses `null` or a blank value for a required argument
+  whose own schema accepts it. Stacklist's persona tools take
+  `organizationId: null` for the personal account, and every such call was
+  refused before anyone was asked. Plain text arguments such as ids are still
+  refused when blank.
+- Craft's refresh-token pattern no longer slows down on long runs of spaces.
+  Patterns run on every tool result, and about 100 KB of spaces in one held
+  the gateway for some 6 seconds.
 
 ### Security
 

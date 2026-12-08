@@ -103,11 +103,15 @@ export const craftConnector = defineConnector({
    * refresh token appears in what Roster handles; it is never sent to Craft's
    * MCP server, and the access token Roster injects is stripped from results
    * by exact match before redaction.
+   *
+   * The whitespace around `:` or `=` is bounded: with `\s*` inside the
+   * lookbehind, a long run of spaces in any tool result was rescanned at every
+   * position, about 6 seconds per 100 KB of spaces, blocking the gateway.
    */
   secretPatterns: [
     {
       name: 'craft-refresh',
-      re: /(?<=refresh_token\\?["']?\s*[:=]\s*\\?["']?)[A-Za-z0-9]{160,200}(?![A-Za-z0-9])/g,
+      re: /(?<=refresh_token\\?["']?[ \t]{0,8}[:=][ \t]{0,8}\\?["']?)[A-Za-z0-9]{160,200}(?![A-Za-z0-9])/g,
     },
   ],
   identity: {
