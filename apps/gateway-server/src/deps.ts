@@ -34,7 +34,7 @@ import {
   type ProviderClient,
 } from '@roster/core-domain';
 import { PendingAuthorizationStore } from '@roster/oauth';
-import type { OAuthClientStore, PasskeyStore } from '@roster/db';
+import type { OAuthClientStore, PasskeyStore, RlsPosture } from '@roster/db';
 import { publicBaseUrl } from './brand.js';
 import { ConnectFlow } from './connect-flow.js';
 import { ConnectorRouter } from './connector-router.js';
@@ -111,6 +111,36 @@ export function readPort(env: Env): number {
 
 export function isDevMode(env: Env): boolean {
   return env.ROSTER_ALLOW_DEV_OWNER === '1';
+}
+
+/**
+ * Refuse to start when the database does not enforce tenant isolation
+ * (ROSTER-9).
+ *
+ * Connected as a superuser, a BYPASSRLS role or the tables' owner, Postgres
+ * returns every person's rows and isolation rests on Roster's own WHERE
+ * clauses alone. That used to be a warning in the log, easy to miss on a
+ * deployment that does not use the bundled compose file. It now stops the
+ * boot, except in dev mode and when the operator sets
+ * ROSTER_ALLOW_UNENFORCED_RLS=1 on purpose.
+ *
+ * Any answer the database gives that is not "enforced" refuses, including one
+ * where it could not report the role's privileges, as the sweep check does. A
+ * probe that cannot run at all only warns (see buildDeps): an unreachable
+ * database must not become a new reason the server will not start.
+ */
+export function refuseUnenforcedRls(posture: RlsPosture, env: Env): void {
+  if (posture.enforced) return;
+  if (isDevMode(env) || env.ROSTER_ALLOW_UNENFORCED_RLS === '1') return;
+  const as = posture.role === 'unknown' ? '' : ` (connected as "${posture.role}")`;
+  throw new Error(
+    `Postgres row-level security is not enforced: ${posture.reason}${as}. Every person's ` +
+      `rows would be readable by every query, with isolation left to Roster's own filters. ` +
+      `Run "roster migrate" if the schema has not been applied, and point DATABASE_URL at ` +
+      `the roster_app role and ROSTER_REFRESHER_DATABASE_URL at roster_refresher ` +
+      `(docs/configuration.md, "Database roles"). Or set ROSTER_ALLOW_UNENFORCED_RLS=1 to ` +
+      `start anyway.`,
+  );
 }
 
 /**
@@ -369,30 +399,49 @@ async function openStore(
         ? 'Refresh store: separate connection (ROSTER_REFRESHER_DATABASE_URL).'
         : 'Refresh store: sharing DATABASE_URL (no ROSTER_REFRESHER_DATABASE_URL set).',
     );
+    const closePools = async (): Promise<void> => {
+      await handle.close();
+      // Only when it is a second pool; closing the shared handle twice would
+      // turn a clean shutdown into an error on the way out.
+      if (refreshHandle !== handle) await refreshHandle.close();
+    };
+    /** Refuse the boot without leaving the pools open behind it. */
+    const refuse = async (err: unknown): Promise<never> => {
+      await closePools().catch(() => undefined);
+      throw err;
+    };
     // Asked of the database, never inferred from config: policies that exist but
     // are not evaluated look identical to ones that are, and that is exactly how
     // RLS sat inert here for weeks.
     //
-    // Non-fatal on purpose. This is a diagnostic, and a diagnostic that can
-    // refuse the boot is a new single point of failure bolted onto the server in
-    // the name of observability. A database that cannot answer it will fail the
-    // first real query anyway, with a better message than this one could give.
+    // A probe that cannot run only warns: a database that cannot answer will
+    // fail the first real query anyway, with a better message than this one
+    // could give. A verdict of "not enforced" refuses the boot
+    // (refuseUnenforcedRls). As with the sweep check below, the try covers only
+    // the probe, so the refusal cannot be caught and turned into a note.
+    let posture: RlsPosture | undefined;
     try {
-      notes.push(describeRlsPosture(await checkRlsPosture(handle.db)));
+      posture = await checkRlsPosture(handle.db);
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
       notes.push(`Tenant isolation: could not determine RLS posture (${reason}).`);
     }
+    if (posture) {
+      notes.push(describeRlsPosture(posture));
+      try {
+        refuseUnenforcedRls(posture, env);
+      } catch (err) {
+        await refuse(err);
+      }
+    }
     /**
-     * REFUSES THE BOOT when the refresh connection cannot sweep — unlike the
-     * posture check above, which only warns.
+     * REFUSES THE BOOT when the refresh connection cannot sweep, as the posture
+     * check above does when isolation is not enforced.
      *
-     * The difference is not inconsistency. That check's reasoning is that "a
-     * database which cannot answer will fail the first real query anyway, with a
-     * better message than this one could give". Here the database does NOT fail
-     * the first real query: it returns zero rows, the refresher reads that as a
-     * lease held elsewhere, and tokens quietly go stale. There is no later error
-     * to defer to, so deferring means never finding out.
+     * Here the database does NOT fail the first real query: it returns zero
+     * rows, the refresher reads that as a lease held elsewhere, and tokens
+     * quietly go stale. There is no later error to defer to, so deferring means
+     * never finding out.
      *
      * A probe that cannot run still only warns, which keeps the original concern
      * intact: this must not become a new way for the server to refuse to start.
@@ -411,12 +460,14 @@ async function openStore(
       notes.push(`Refresh sweep: could not determine capability (${reason}).`);
     }
     if (sweep && !sweep.canSweep) {
-      throw new Error(
-        `Token refresh cannot work with this configuration: ${sweep.reason}. ` +
-          `The refresh path reads across tenants and sets no owner, so under this role ` +
-          `it matches no rows and every access token silently goes stale. ` +
-          `Set ROSTER_REFRESHER_DATABASE_URL to a connection using the roster_refresher ` +
-          `role (see docs/configuration.md, "Database roles").`,
+      await refuse(
+        new Error(
+          `Token refresh cannot work with this configuration: ${sweep.reason}. ` +
+            `The refresh path reads across tenants and sets no owner, so under this role ` +
+            `it matches no rows and every access token silently goes stale. ` +
+            `Set ROSTER_REFRESHER_DATABASE_URL to a connection using the roster_refresher ` +
+            `role (see docs/configuration.md, "Database roles").`,
+        ),
       );
     }
     if (sweep) notes.push(`Refresh sweep: permitted for role "${sweep.role}".`);
@@ -426,12 +477,7 @@ async function openStore(
       clients: new PostgresOAuthClientStore(handle.db),
       passkeys: new PostgresPasskeyStore(handle.db),
       refreshStore: new PostgresAccountStore(refreshHandle.db),
-      close: async () => {
-        await handle.close();
-        // Only when it is a second pool; closing the shared handle twice would
-        // turn a clean shutdown into an error on the way out.
-        if (refreshHandle !== handle) await refreshHandle.close();
-      },
+      close: closePools,
     };
   }
   if (isDevMode(env)) {

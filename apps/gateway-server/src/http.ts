@@ -44,6 +44,66 @@ function log(msg: string): void {
 }
 
 /**
+ * A log writer that prints each distinct line at most once per window, and says
+ * how many it held back the next time it prints it.
+ *
+ * For lines a stranger can cause at will: a refused token is one per request,
+ * and without this anyone could fill the log (and the disk under it) by
+ * sending bad tokens. The first one is still printed at once.
+ *
+ * Every distinct line is remembered, so callers pass lines from a fixed set
+ * (a refused token has two reasons), never text a stranger chose.
+ */
+export function throttleLines(
+  write: (line: string) => void,
+  windowMs = 60_000,
+  now: () => number = Date.now,
+): (line: string) => void {
+  const recent = new Map<string, { until: number; held: number }>();
+  return (line) => {
+    const t = now();
+    const entry = recent.get(line);
+    if (entry && t < entry.until) {
+      entry.held += 1;
+      return;
+    }
+    recent.set(line, { until: t + windowMs, held: 0 });
+    write(entry?.held ? `${line} (and ${entry.held} more since it was last logged)` : line);
+  };
+}
+
+/**
+ * The listener for a rejected promise nothing handled. One stray rejection must
+ * not end the process: every pending approval and passkey challenge lives in its
+ * memory. It is logged, redacted, and the server carries on. An exception that
+ * is thrown, not rejected, still ends it.
+ */
+export function logUnhandledRejection(write: (line: string) => void): (reason: unknown) => void {
+  return (reason) => {
+    // The stack says where it came from; the image keeps source maps for it.
+    const text =
+      reason instanceof Error
+        ? (reason.stack ?? `${reason.name}: ${reason.message}`)
+        : String(reason).slice(0, 2000);
+    write(`unhandled rejection (${redactSecrets(text)})`);
+  };
+}
+
+/**
+ * Headers for every response. `nosniff` stops a browser reading a JSON answer
+ * as a page or a script. HSTS tells it to use https for this host from now on;
+ * a browser ignores it on plain http, and dev mode (this machine only) leaves
+ * it out, so a developer's localhost is not pinned to https.
+ */
+function securityHeaders(hsts: boolean) {
+  return (_req: Request, res: Response, next: NextFunction): void => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    if (hsts) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+    next();
+  };
+}
+
+/**
  * Load `.env.local` in dev so a provider token can be supplied without exporting
  * it into the shell (and thus into shell history). A missing file is not an
  * error. Never called outside dev mode — production config comes from the
@@ -187,6 +247,7 @@ export function createApp(opts: AppOptions): {
   // Express names itself in an `X-Powered-By` header on every response. It
   // helps nobody who is entitled to know and saves a scanner one guess.
   app.disable('x-powered-by');
+  app.use(securityHeaders(!opts.localOnly));
   if (opts.localOnly) app.use(localhostHostValidation());
   app.use(express.json());
   app.get('/healthz', (_req, res) => res.json({ ok: true, service: 'roster' }));
@@ -219,8 +280,15 @@ export function createApp(opts: AppOptions): {
   const mcp = (req: Request, res: Response): void => {
     handleMcp(req, res, resolver, deps, sessions, identity, signIn?.resourceMetadataUrl).catch(
       (err: unknown) => {
-        const message = err instanceof Error ? err.message : 'internal error';
-        if (!res.headersSent) res.status(500).json({ error: redactSecrets(message) });
+        // The reason goes to the log, redacted; the caller gets the same answer
+        // as any other server error, with nothing of Roster's insides in it.
+        // Unlike the final error handler below, the reason IS logged: it comes
+        // from Roster's own code (owner lookup, sessions, the database), not
+        // from parsing a stranger's body, and without it an operator cannot
+        // tell a database outage from a bug.
+        const reason = err instanceof Error ? `${err.name}: ${err.message}` : 'unknown error';
+        log(`mcp: a request failed (${reason})`);
+        if (!res.headersSent) res.status(500).json({ error: 'server_error' });
       },
     );
   };
@@ -272,6 +340,8 @@ const SHUTDOWN_GRACE_MS = 5_000;
 
 export async function startServer(): Promise<void> {
   loadDevEnv();
+  process.on('unhandledRejection', logUnhandledRejection(log));
+  const rejectedTokenLog = throttleLines(log);
 
   // Read AFTER loadDevEnv so a PORT in .env.local is honoured. Reading it at
   // module scope silently ignored the file.
@@ -291,7 +361,8 @@ export async function startServer(): Promise<void> {
     // A refused token is worth a log line: it is the only signal distinguishing
     // "nobody is using this" from "everybody is being rejected for one fixable
     // reason". The reason never includes the token.
-    onReject: (reason) => log(`auth: rejected token (${reason})`),
+    // Throttled: anyone can send a bad token, as often as they like.
+    onReject: (reason) => rejectedTokenLog(`auth: rejected token (${reason})`),
     onSignInEvent: log,
   });
 

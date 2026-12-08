@@ -15,6 +15,7 @@
  * identical to "provider does not support OAuth".
  */
 
+import { BlockList, isIP } from 'node:net';
 import {
   OAuthError,
   type AuthServerMetadata,
@@ -27,25 +28,62 @@ import {
 export const FETCH_TIMEOUT_MS = 10_000;
 
 /**
- * Hostnames that must never be fetched server-side. Blocks the obvious SSRF
- * targets — cloud metadata services, loopback, and RFC 1918 space.
+ * Addresses that must never be fetched server-side: loopback, private and
+ * shared address space, link-local (incl. the 169.254.169.254 cloud metadata
+ * service), and the reserved ranges, for IPv4 and IPv6.
+ *
+ * Checked on the parsed address, not on the text. The URL parser already turns
+ * `0x7f.1`, `2130706433` and `127.1` into `127.0.0.1`, and BlockList matches an
+ * IPv4-mapped IPv6 address (`[::ffff:a9fe:a9fe]`) against the IPv4 ranges. The
+ * IPv6 forms that carry an IPv4 address any other way (IPv4-compatible,
+ * IPv4-translated, NAT64, 6to4, Teredo) are refused outright.
  *
  * This is a literal-address check, NOT rebinding-proof: a hostname resolving to
  * a private address still passes. Closing that needs resolution-and-pin at
- * connect time, which is not implemented yet.
+ * connect time, which is not implemented yet (SECURITY.md).
  */
-const BLOCKED_HOST = [
-  /^localhost$/i,
-  /^127\./,
-  /^0\./,
-  /^10\./,
-  /^192\.168\./,
-  /^172\.(1[6-9]|2\d|3[01])\./,
-  /^169\.254\./, // link-local, incl. 169.254.169.254 cloud metadata
-  /^\[?::1\]?$/,
-  /^\[?f[cd][0-9a-f]{2}:/i, // unique-local IPv6
-  /^\[?fe80:/i, // link-local IPv6
-];
+const BLOCKED = new BlockList();
+for (const [network, prefix] of [
+  ['0.0.0.0', 8], // "this network"
+  ['10.0.0.0', 8],
+  ['100.64.0.0', 10], // shared address space (carrier-grade NAT)
+  ['127.0.0.0', 8],
+  ['169.254.0.0', 16], // link-local, incl. cloud metadata
+  ['172.16.0.0', 12],
+  ['192.0.0.0', 24], // IETF protocol assignments
+  ['192.168.0.0', 16],
+  ['198.18.0.0', 15], // benchmarking
+  ['224.0.0.0', 4], // multicast
+  ['240.0.0.0', 4], // reserved, incl. broadcast
+] as const) {
+  BLOCKED.addSubnet(network, prefix, 'ipv4');
+}
+for (const [network, prefix] of [
+  ['::', 96], // unspecified, loopback and IPv4-compatible
+  ['64:ff9b::', 96], // NAT64
+  ['64:ff9b:1::', 48], // local-use NAT64
+  ['::ffff:0:0:0', 96], // SIIT (IPv4-translated)
+  ['2001::', 32], // Teredo
+  ['2002::', 16], // 6to4
+  ['fec0::', 10], // site-local (deprecated)
+  ['100::', 64], // discard
+  ['fc00::', 7], // unique-local
+  ['fe80::', 10], // link-local
+  ['ff00::', 8], // multicast
+] as const) {
+  BLOCKED.addSubnet(network, prefix, 'ipv6');
+}
+
+/** Whether a URL's hostname (as `URL.hostname` gives it) must not be fetched. */
+function isBlockedHost(hostname: string): boolean {
+  // RFC 6761: localhost and every name under it are loopback.
+  if (/^(?:.+\.)?localhost\.?$/i.test(hostname)) return true;
+  const address = hostname.replace(/^\[(.*)\]$/, '$1');
+  const family = isIP(address);
+  if (family === 4) return BLOCKED.check(address, 'ipv4');
+  if (family === 6) return BLOCKED.check(address, 'ipv6');
+  return false;
+}
 
 /**
  * Reject a URL that must not be fetched.
@@ -65,7 +103,7 @@ export function assertFetchableUrl(raw: string, what: string): URL {
   if (u.protocol !== 'https:') {
     throw new OAuthError(`${what} must be https, got "${u.protocol}//" (${u.hostname})`);
   }
-  if (BLOCKED_HOST.some((re) => re.test(u.hostname))) {
+  if (isBlockedHost(u.hostname)) {
     throw new OAuthError(`${what} points at a private or loopback host (${u.hostname})`);
   }
   return u;

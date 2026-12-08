@@ -421,6 +421,50 @@ describe('SSRF and transport hardening', () => {
     expect(() => assertFetchableUrl('https://mcp.example.test/x', 'test')).not.toThrow();
   });
 
+  it('refuses the same addresses however they are written (ROSTER-7)', () => {
+    for (const bad of [
+      // IPv4 in other notations: the URL parser makes them 127.0.0.1.
+      'https://0x7f.1/x',
+      'https://2130706433/x',
+      'https://127.1/x',
+      // IPv4 inside IPv6.
+      'https://[::ffff:169.254.169.254]/x',
+      'https://[::ffff:a9fe:a9fe]/x',
+      'https://[::ffff:7f00:1]/x',
+      'https://[0:0:0:0:0:ffff:127.0.0.1]/x',
+      'https://[::a9fe:a9fe]/x',
+      'https://[64:ff9b::a9fe:a9fe]/x',
+      'https://[::ffff:0:7f00:1]/x', // IPv4-translated
+      'https://[2002:a9fe:a9fe::]/x', // 6to4
+      'https://[2001:0:4136:e378::1]/x', // Teredo
+      'https://[fec0::1]/x', // site-local
+      // Unspecified, shared, multicast and reserved space.
+      'https://[::]/x',
+      'https://0.0.0.0/x',
+      'https://100.64.0.1/x',
+      'https://224.0.0.1/x',
+      'https://255.255.255.255/x',
+      'https://[ff02::1]/x',
+      'https://[fd00::1]/x',
+      'https://[fe80::1]/x',
+      // localhost with a trailing dot, and names under it (RFC 6761).
+      'https://LOCALHOST./x',
+      'https://api.localhost/x',
+    ]) {
+      expect(() => assertFetchableUrl(bad, 'test'), bad).toThrow(/private or loopback/);
+    }
+    for (const ok of [
+      'https://8.8.8.8/x',
+      'https://[::ffff:8.8.8.8]/x',
+      'https://[2606:4700::1111]/x',
+      'https://100.128.0.1/x', // just outside 100.64.0.0/10
+      'https://172.32.0.1/x', // just outside 172.16.0.0/12
+      'https://notlocalhost.example/x',
+    ]) {
+      expect(() => assertFetchableUrl(ok, 'test'), ok).not.toThrow();
+    }
+  });
+
   it('refuses metadata whose issuer does not match the one requested', async () => {
     const fetchImpl: FetchLike = async (url) => {
       const u = new URL(url);

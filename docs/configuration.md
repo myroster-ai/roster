@@ -50,20 +50,21 @@ If you run the image some other way, or run from source, the gateway reads these
 directly. The fully commented reference is
 [`apps/gateway-server/.env.example`](../apps/gateway-server/.env.example).
 
-| Setting                         | Used by            | What it is                                                                      |
-| ------------------------------- | ------------------ | ------------------------------------------------------------------------------- |
-| `ROSTER_TOKENS`                 | `serve`, `passkey` | As above.                                                                       |
-| `ROSTER_TOKEN`                  | `serve`, `passkey` | One token in plain form, for deploy templates. See [API tokens](#api-tokens).   |
-| `ROSTER_TOKEN_NAME`             | `serve`, `passkey` | The name `ROSTER_TOKEN` signs in as. Default `me`.                              |
-| `DATABASE_URL`                  | `serve`            | Postgres connection for the gateway. Should be the `roster_app` role.           |
-| `ROSTER_REFRESHER_DATABASE_URL` | `serve`            | Connection as `roster_refresher`. Required once `DATABASE_URL` is `roster_app`. |
-| `ROSTER_MASTER_KEY`             | `serve`            | As above. Or `ROSTER_KMS_KEY`.                                                  |
-| `ROSTER_PUBLIC_URL`             | `serve`, `passkey` | As above. Unset means `http://127.0.0.1:<PORT>`.                                |
-| `ROSTER_SIGN_IN_KEY`            | `serve`, `passkey` | As above.                                                                       |
-| `PORT`                          | `serve`            | Port the gateway listens on. Default `8080`.                                    |
-| `ROSTER_MIGRATE_DATABASE_URL`   | `migrate`          | Connection as the database **owner**. Falls back to `DATABASE_URL`.             |
-| `ROSTER_APP_DB_PASSWORD`        | `migrate`          | Password to give the `roster_app` role.                                         |
-| `ROSTER_REFRESHER_DB_PASSWORD`  | `migrate`          | Password to give the `roster_refresher` role.                                   |
+| Setting                         | Used by            | What it is                                                                                                             |
+| ------------------------------- | ------------------ | ---------------------------------------------------------------------------------------------------------------------- |
+| `ROSTER_TOKENS`                 | `serve`, `passkey` | As above.                                                                                                              |
+| `ROSTER_TOKEN`                  | `serve`, `passkey` | One token in plain form, for deploy templates. See [API tokens](#api-tokens).                                          |
+| `ROSTER_TOKEN_NAME`             | `serve`, `passkey` | The name `ROSTER_TOKEN` signs in as. Default `me`.                                                                     |
+| `DATABASE_URL`                  | `serve`            | Postgres connection for the gateway. Must enforce row-level security: the `roster_app` role.                           |
+| `ROSTER_ALLOW_UNENFORCED_RLS`   | `serve`            | `1` starts Roster even when `DATABASE_URL` does not enforce row-level security. See [Database roles](#database-roles). |
+| `ROSTER_REFRESHER_DATABASE_URL` | `serve`            | Connection as `roster_refresher`. Required once `DATABASE_URL` is `roster_app`.                                        |
+| `ROSTER_MASTER_KEY`             | `serve`            | As above. Or `ROSTER_KMS_KEY`.                                                                                         |
+| `ROSTER_PUBLIC_URL`             | `serve`, `passkey` | As above. Unset means `http://127.0.0.1:<PORT>`.                                                                       |
+| `ROSTER_SIGN_IN_KEY`            | `serve`, `passkey` | As above.                                                                                                              |
+| `PORT`                          | `serve`            | Port the gateway listens on. Default `8080`.                                                                           |
+| `ROSTER_MIGRATE_DATABASE_URL`   | `migrate`          | Connection as the database **owner**. Falls back to `DATABASE_URL`.                                                    |
+| `ROSTER_APP_DB_PASSWORD`        | `migrate`          | Password to give the `roster_app` role.                                                                                |
+| `ROSTER_REFRESHER_DB_PASSWORD`  | `migrate`          | Password to give the `roster_refresher` role.                                                                          |
 
 The connector and KMS settings are the same as in the first table.
 
@@ -291,10 +292,16 @@ Tenant isolation: Postgres RLS ENFORCED for role "roster_app".
 Refresh sweep: permitted for role "roster_refresher".
 ```
 
-**If you see `WARNING: Postgres RLS is NOT enforced`,** the gateway is connected
-as a role that bypasses row-level security, typically the database owner or a
-superuser. Roster still scopes every query to the caller, but the database is no
-longer backing that up. Point `DATABASE_URL` at `roster_app`.
+**If Roster refuses to start with `Postgres row-level security is not
+enforced`,** the gateway is connected as a role that bypasses row-level
+security, typically the database owner or a superuser. Point `DATABASE_URL` at
+`roster_app` (and `ROSTER_REFRESHER_DATABASE_URL` at `roster_refresher`). If the
+reason given is a missing policy or row-level security switched off, the schema
+has not been applied: run `roster migrate`. If you cannot use `roster_app` yet,
+`ROSTER_ALLOW_UNENFORCED_RLS=1` lets it start
+anyway: Roster still scopes every query to the caller, but the database no
+longer backs that up, and the log says so with
+`WARNING: Postgres RLS is NOT enforced`. Dev mode starts either way.
 
 To use your own Postgres instead of the bundled one, see
 [Deployment](deployment.md#using-your-own-postgres).
